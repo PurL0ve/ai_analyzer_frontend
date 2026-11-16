@@ -1,6 +1,6 @@
-import './App.css'
-import { useState } from 'react'
-import AnalysisResult from './AnalysisResult'
+import "./App.css"
+import { useState } from "react"
+import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
 
 function App() {
@@ -22,6 +22,7 @@ function App() {
   const [showHistory, setShowHistory] = useState(false)
   const [jd, setJd] = useState("")
   const [originalExtractedSkills, setOriginalExtractedSkills] = useState(null)
+  const [jdSections, setJdSections] = useState(null)
 
   async function handleAnalyze() {
     const userSkills = skills
@@ -90,27 +91,31 @@ function App() {
       setLoading(false)
     }
   }
-  async function handleAnalyzeJD(){
+
+  async function handleAnalyzeJD() {
     const userSkills = skills
       .split(",")
       .map(skill => skill.trim())
       .filter(skill => skill !== "")
+
     if (jd.trim() === "" || userSkills.length === 0) {
       setError("请填写我的技能和岗位描述")
       setHasAnalyzed(false)
       return
     }
-    if(position.trim() === ""){
+
+    if (position.trim() === "") {
       setError("请填写岗位名称")
       setHasAnalyzed(false)
       return
     }
+
     setHasAnalyzed(false)
     setLoading(true)
     setError("")
 
-    try{
-      const response = await fetch("http://127.0.0.1:8000/analyze-jd",{
+    try {
+      const response = await fetch("http://127.0.0.1:8000/analyze-jd", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -119,15 +124,13 @@ function App() {
           user_skills: userSkills,
           jd: jd,
           position: position
-        },
-        )
-      }
-      )
+        })
+      })
 
-      if(!response.ok){
+      if (!response.ok) {
         const errorData = await response.json()
         const message = errorData.detail
-        if(typeof message === "string" && message.trim() !== "")
+        if (typeof message === "string" && message.trim() !== "")
           setError(message)
         else
           setError("JD分析请求失败，请稍后重试")
@@ -139,15 +142,16 @@ function App() {
       setHasAnalyzed(true)
       setResult({
         ...responseData.data,
-        submittedJD:jd
+        submittedJD: jd
       })
-  }catch(error){
-    setError("JD分析请求失败，请稍后重试")
-    setHasAnalyzed(false)
-  } finally{
-    setLoading(false)
+    } catch (error) {
+      setError("JD分析请求失败，请稍后重试")
+      setHasAnalyzed(false)
+    } finally {
+      setLoading(false)
+    }
   }
-  }
+
   async function handleLoadHistory() {
     setHistoryError("")
     setHistoryLoading(true)
@@ -171,6 +175,7 @@ function App() {
       setHistoryLoading(false)
     }
   }
+
   async function handleExtractJD() {
     if (jd.trim() === "") {
       setError("请填写岗位描述")
@@ -209,6 +214,7 @@ function App() {
       setLoading(false)
     }
   }
+
   const jdLines = jd.split(/\r?\n/)
 
   const addedSkills = []
@@ -220,7 +226,7 @@ function App() {
     const addedKeys = new Set()
     const removedKeys = new Set()
 
-      // 1. 用真实的原始提取结果建集合
+    // 1. 用真实的原始提取结果建集合
     for (const item of originalExtractedSkills) {
       const name = item.trim()
       if (name === "") continue
@@ -244,7 +250,7 @@ function App() {
       }
     }
 
-     // 3. 算移除，用上一段填好的 currentKeys 查找
+    // 3. 算移除，用上一段填好的 currentKeys 查找
     for (const item of originalExtractedSkills) {
       const name = item.trim()
       if (name === "") continue
@@ -255,6 +261,44 @@ function App() {
         removedSkills.push(name)
         removedKeys.add(key)
       }
+    }
+  }
+
+  async function handlePreviewJDSections() {
+    if (jd.trim() === "") {
+      setError("请填写岗位描述")
+      return
+    }
+
+    setError("")
+    setLoading(true)
+
+    try {
+      const response = await fetch("http://127.0.0.1:8000/extract-jd-sections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jd })
+      })
+
+      const responseData = await response.json()
+
+      if (!response.ok) {
+        const detail = responseData.detail
+        setError(typeof detail === "string" && detail.trim() !== ""
+          ? detail
+          : "技能提取失败，请稍后重试")
+        return
+      }
+
+      const jdSections = {
+        ...responseData.data
+      }
+
+      setJdSections(jdSections)
+    } catch (error) {
+      setError("技能提取请求失败，请稍后重试")
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -288,17 +332,35 @@ function App() {
 
       <div className="input-row">
         <label>岗位描述</label>
-        <textarea placeholder="粘贴岗位描述" 
+        <textarea
+          placeholder="粘贴岗位描述"
           value={jd}
           onChange={(event) => {
             setJd(event.target.value)
             setOriginalExtractedSkills(null)
             setHasAnalyzed(false)
-          }
-          }
+            setJdSections(null)
+          }}
           disabled={loading}
         />
       </div>
+
+      <button
+        type="button"
+        className="analyze-button"
+        onClick={handlePreviewJDSections}
+        disabled={loading}
+      >
+        预览 JD 三组
+      </button>
+
+      {jdSections !== null && (
+        <div>
+          <p>职责：{jdSections.responsibilities.join("、") || "无"}</p>
+          <p>必需技能：{jdSections.required_skills.join("、") || "无"}</p>
+          <p>加分项技能：{jdSections.preferred_skills.join("、") || "无"}</p>
+        </div>
+      )}
 
       <div className="input-row">
         <label>岗位要求</label>
@@ -311,7 +373,7 @@ function App() {
           disabled={loading}
         />
       </div>
-      
+
       {originalExtractedSkills !== null && (
         <div>
           <p>原始提取技能</p>
@@ -333,13 +395,15 @@ function App() {
           <p>移除技能：{removedSkills.length > 0 ? removedSkills.join("、") : "无"}</p>
           {(addedSkills.length > 0 || removedSkills.length > 0) && (
             <button
-              className = "skills-action-button"
-              type = "button"
-              onClick={() =>{
+              className="skills-action-button"
+              type="button"
+              onClick={() => {
                 setRequiredSkills(originalExtractedSkills.join(","))
                 setHasAnalyzed(false)
               }}
-            >恢复提取结果</button>
+            >
+              恢复提取结果
+            </button>
           )}
         </div>
       )}
@@ -351,7 +415,7 @@ function App() {
       >
         {loading ? "分析中..." : "开始分析"}
       </button>
-      
+
       <button
         className="analyze-button"
         onClick={() => handleAnalyzeJD()}
