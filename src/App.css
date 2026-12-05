@@ -331,3 +331,28 @@ button:disabled{
 .history-button + .history-button {
   margin-left: 12px;
 }
+
+.jd-preview {
+  margin: 16px 0 20px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  text-align: left;
+}
+
+.jd-preview ul {
+  margin: 6px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.jd-preview li {
+  padding: 6px 0;
+}
+
+.jd-preview li > div {
+  margin-top: 2px;
+  color: #475569;
+  font-size: 14px;
+}

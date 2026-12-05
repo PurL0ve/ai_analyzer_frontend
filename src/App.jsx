@@ -2,6 +2,7 @@ import "./App.css"
 import { useState } from "react"
 import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
+import { attachJdCandidates } from "./jdCandidates"
 
 function App() {
   const [skills, setSkills] = useState("")
@@ -216,6 +217,7 @@ function App() {
   }
 
   const jdLines = jd.split(/\r?\n/)
+  const previewSections = jdSections === null ? null : attachJdCandidates(jdLines, jdSections)
 
   const addedSkills = []
   const removedSkills = []
@@ -353,12 +355,54 @@ function App() {
       >
         预览 JD 三组
       </button>
-
+      
       {jdSections !== null && (
-        <div>
-          <p>职责：{jdSections.responsibilities.join("、") || "无"}</p>
-          <p>必需技能：{jdSections.required_skills.join("、") || "无"}</p>
-          <p>加分项技能：{jdSections.preferred_skills.join("、") || "无"}</p>
+        <div className = "jd-preview">
+          <p>职责：</p>
+          {previewSections.responsibilities.length === 0 && <p>无</p>}
+          <ul>
+            {previewSections.responsibilities.map((record , index) => {
+              const candidate = record.candidate
+              return (
+                <li key = {index}>
+                  {record.item}
+                  <div>
+                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <p>必需技能：</p>
+          {previewSections.required_skills.length === 0 && <p>无</p>}
+          <ul>
+            {previewSections.required_skills.map((record , index) => {
+              const candidate = record.candidate
+              return (
+                <li key = {index}>
+                  {record.item}
+                  <div>
+                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <p>加分项技能：</p>
+          {previewSections.preferred_skills.length === 0 && <p>无</p>}
+          <ul>
+            {previewSections.preferred_skills.map((record , index) => {
+              const candidate = record.candidate
+              return (
+                <li key = {index}>
+                  {record.item}
+                  <div>
+                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         </div>
       )}
 
