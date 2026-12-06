@@ -356,3 +356,14 @@ button:disabled{
   color: #475569;
   font-size: 14px;
 }
+
+.history-reuse-button{
+  margin-left: 12px; /* 与前一个按钮保持间距 */
+  padding: 4px 8px;  /* 内边距 */
+  border-radius: 6px; /* 圆角 */
+  font-size: 12px;    /* 字体大小 */
+  background-color:#e0e7ff;  /* 背景颜色 */
+  color:#3730a3;  /* 字体颜色 */
+  cursor:pointer; /* 鼠标悬停时显示为指针 */
+  border:1px solid #c7d2fe; /* 边框颜色 */
+}

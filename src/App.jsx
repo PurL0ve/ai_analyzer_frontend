@@ -216,6 +216,47 @@ function App() {
     }
   }
 
+  async function handleUseRequiredSkills() {
+    if (jdSections === null) {
+      return;
+    }
+    if (jdSections.required_skills.length === 0) {
+      return;
+    }
+
+    const required_skills = jdSections.required_skills.map(skill =>
+      skill.trim()
+    )
+    return setRequiredSkills(required_skills.join(","))
+  }
+
+  async function handleReuseHistory(history) {
+    setPosition(history.position)
+    setSkills(history.user_skills)
+    setRequiredSkills(history.required_skills)
+    setHasAnalyzed(false)
+  }
+
+  async function handleSaveSkillProfile(){
+    const skill = skills.trim()
+
+    if (skill === "") {
+      return
+    }
+
+    localStorage.setItem("asa.profile.skills", skill)
+  }
+
+  async function handleLoadSkillProfile(){
+    const savedProfile = localStorage.getItem("asa.profile.skills")
+    
+    if (savedProfile === null) {
+      return
+    }
+    setSkills(savedProfile)
+    setHasAnalyzed(false)
+  }
+
   const jdLines = jd.split(/\r?\n/)
   const previewSections = jdSections === null ? null : attachJdCandidates(jdLines, jdSections)
 
@@ -330,6 +371,22 @@ function App() {
           }}
           disabled={loading}
         />
+        <button 
+          type="button"
+          className="skills-action-button"
+          onClick={() => handleSaveSkillProfile()}
+          disabled={loading}
+        >
+          保存技能清单
+        </button>
+        <button 
+          type="button"
+          className="skills-action-button"
+          onClick={() => handleLoadSkillProfile()}
+          disabled={loading}
+        >
+          使用已保存技能
+        </button>
       </div>
 
       <div className="input-row">
@@ -374,6 +431,14 @@ function App() {
             })}
           </ul>
           <p>必需技能：</p>
+          <button
+            className = "skills-action-button"
+            type="button"
+            onClick={() => handleUseRequiredSkills()}
+            disabled={loading || previewSections.required_skills.length === 0}
+          >
+            使用必需项
+          </button>
           {previewSections.required_skills.length === 0 && <p>无</p>}
           <ul>
             {previewSections.required_skills.map((record , index) => {
@@ -523,8 +588,15 @@ function App() {
               {histories.map((history, index) => (
                 <li key={history.id}>
                   {history.position}-{(history.rate * 100).toFixed(1)}%
-                  -(编号：{index + 1})
+                  -(分析编号：{history.id})
                   来源:{history.source === "manual" ? "手动输入分析" : history.source === "jd" ? "JD提取分析" : "历史未标记"}
+                  <button
+                    className = "history-reuse-button"
+                    type="button"
+                    onClick={() => handleReuseHistory(history)}
+                  >
+                    复用记录
+                  </button>
                 </li>
               ))}
             </ul>
