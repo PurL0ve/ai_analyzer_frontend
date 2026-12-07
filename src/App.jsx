@@ -109,6 +109,14 @@ function App() {
   const [requiredSkillsA, setRequiredSkillsA] = useState("")
   const [requiredSkillsB, setRequiredSkillsB] = useState("")
   const [compareResult, setCompareResult] = useState([])
+  const [activeView, setActiveView] = useState("analysis")
+
+  function handleViewChange(view) {
+    if (view === activeView) return
+
+    setActiveView(view)
+    setError("")
+  }
 
   async function handleAnalyze() {
     const userSkills = skills
@@ -504,18 +512,26 @@ function App() {
     <div className="container">
       <h1 className="page-title">AI Skill Analyzer</h1>
 
-      <div className="input-row">
-        <label htmlFor="position-name">岗位名称</label>
-        <input
-          id="position-name"
-          value={position}
-          onChange={(event) => {
-            setPosition(event.target.value)
-            setHasAnalyzed(false)
-          }}
+      <nav className="view-nav action-group" aria-label="分析功能">
+        <button
+          type="button"
+          aria-controls="analysis-view"
+          aria-pressed={activeView === "analysis"}
+          onClick={() => handleViewChange("analysis")}
           disabled={loading}
-        />
-      </div>
+        >
+          岗位分析
+        </button>
+        <button
+          type="button"
+          aria-controls="compare-view"
+          aria-pressed={activeView === "compare"}
+          onClick={() => handleViewChange("compare")}
+          disabled={loading}
+        >
+          双岗位比较
+        </button>
+      </nav>
 
       <div className="input-row">
         <label htmlFor="profile-skills">我的技能</label>
@@ -549,183 +565,249 @@ function App() {
           </div>
         </div>
       </div>
-      <SkillPicker skills={skills} />
+      <p className="error-message">{error}</p>
 
-      <div className="input-row">
-        <label htmlFor="position-description">岗位描述</label>
-        <textarea
-          id="position-description"
-          placeholder="粘贴岗位描述"
-          value={jd}
-          onChange={(event) => {
-            setJd(event.target.value)
-            setOriginalExtractedSkills(null)
-            setHasAnalyzed(false)
-            setJdSections(null)
-          }}
-          disabled={loading}
-        />
-      </div>
-
-      <div className="form-actions">
-        <button
-          type="button"
-          className="skills-action-button"
-          onClick={handlePreviewJDSections}
-          disabled={loading}
-        >
-          预览 JD 三组
-        </button>
-      </div>
-      
-      {jdSections !== null && (
-        <div className = "jd-preview">
-          <p>职责：</p>
-          {previewSections.responsibilities.length === 0 && <p>无</p>}
-          <ul>
-            {previewSections.responsibilities.map((record , index) => {
-              const candidate = record.candidate
-              return (
-                <li key = {index}>
-                  {record.item}
-                  <div>
-                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <p>必需技能：</p>
-          <button
-            className = "skills-action-button"
-            type="button"
-            onClick={() => handleUseRequiredSkills()}
-            disabled={loading || previewSections.required_skills.length === 0}
-          >
-            使用必需项
-          </button>
-          {previewSections.required_skills.length === 0 && <p>无</p>}
-          <ul>
-            {previewSections.required_skills.map((record , index) => {
-              const candidate = record.candidate
-              return (
-                <li key = {index}>
-                  {record.item}
-                  <div>
-                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <p>加分项技能：</p>
-          {previewSections.preferred_skills.length === 0 && <p>无</p>}
-          <ul>
-            {previewSections.preferred_skills.map((record , index) => {
-              const candidate = record.candidate
-              return (
-                <li key = {index}>
-                  {record.item}
-                  <div>
-                    {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+      <section id="analysis-view" aria-label="岗位分析" hidden={activeView !== "analysis"}>
+        <div className="input-row">
+          <label htmlFor="position-name">岗位名称</label>
+          <input
+            id="position-name"
+            value={position}
+            onChange={(event) => {
+              setPosition(event.target.value)
+              setHasAnalyzed(false)
+            }}
+            disabled={loading}
+          />
         </div>
-      )}
 
-      <div className="input-row">
-        <label htmlFor="required-skills">岗位要求</label>
-        <input
-          id="required-skills"
-          value={requiredSkills}
-          onChange={(event) => {
-            setRequiredSkills(event.target.value)
-            setHasAnalyzed(false)
-          }}
-          disabled={loading}
-        />
-      </div>
+        <SkillPicker skills={skills} />
 
-      {originalExtractedSkills !== null && (
-        <div className="extraction-preview">
-          <p>原始提取技能</p>
-          {originalExtractedSkills.length === 0 && <p>未提取到技能</p>}
+        <div className="input-row">
+          <label htmlFor="position-description">岗位描述</label>
+          <textarea
+            id="position-description"
+            placeholder="粘贴岗位描述"
+            value={jd}
+            onChange={(event) => {
+              setJd(event.target.value)
+              setOriginalExtractedSkills(null)
+              setHasAnalyzed(false)
+              setJdSections(null)
+            }}
+            disabled={loading}
+          />
+        </div>
 
-          {originalExtractedSkills.map((skill, index) => {
-            const candidate = findJdCandidate(jdLines, skill)
+        <div className="form-actions">
+          <button
+            type="button"
+            className="skills-action-button"
+            onClick={handlePreviewJDSections}
+            disabled={loading}
+          >
+            预览 JD 三组
+          </button>
+        </div>
 
-            return (
-              <p key={index}>
-                {skill}
-                <span className="jd-candidate">
-                  {" · "}{candidate ? `第 ${candidate.lineNumber} 行 · ${candidate.text}` : "未找到原文候选"}
-                </span>
-              </p>
-            )
-          })}
-          <p>新增技能：{addedSkills.length > 0 ? addedSkills.join("、") : "无"}</p>
-          <p>移除技能：{removedSkills.length > 0 ? removedSkills.join("、") : "无"}</p>
-          {(addedSkills.length > 0 || removedSkills.length > 0) && (
+        {jdSections !== null && (
+          <div className = "jd-preview">
+            <p>职责：</p>
+            {previewSections.responsibilities.length === 0 && <p>无</p>}
+            <ul>
+              {previewSections.responsibilities.map((record , index) => {
+                const candidate = record.candidate
+                return (
+                  <li key = {index}>
+                    {record.item}
+                    <div>
+                      {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <p>必需技能：</p>
+            <button
+              className = "skills-action-button"
+              type="button"
+              onClick={() => handleUseRequiredSkills()}
+              disabled={loading || previewSections.required_skills.length === 0}
+            >
+              使用必需项
+            </button>
+            {previewSections.required_skills.length === 0 && <p>无</p>}
+            <ul>
+              {previewSections.required_skills.map((record , index) => {
+                const candidate = record.candidate
+                return (
+                  <li key = {index}>
+                    {record.item}
+                    <div>
+                      {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <p>加分项技能：</p>
+            {previewSections.preferred_skills.length === 0 && <p>无</p>}
+            <ul>
+              {previewSections.preferred_skills.map((record , index) => {
+                const candidate = record.candidate
+                return (
+                  <li key = {index}>
+                    {record.item}
+                    <div>
+                      {candidate ? "第" + candidate.lineNumber + "行 · " + candidate.text : "未找到原文候选"}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        <div className="input-row">
+          <label htmlFor="required-skills">岗位要求</label>
+          <input
+            id="required-skills"
+            value={requiredSkills}
+            onChange={(event) => {
+              setRequiredSkills(event.target.value)
+              setHasAnalyzed(false)
+            }}
+            disabled={loading}
+          />
+        </div>
+
+        {originalExtractedSkills !== null && (
+          <div className="extraction-preview">
+            <p>原始提取技能</p>
+            {originalExtractedSkills.length === 0 && <p>未提取到技能</p>}
+
+            {originalExtractedSkills.map((skill, index) => {
+              const candidate = findJdCandidate(jdLines, skill)
+
+              return (
+                <p key={index}>
+                  {skill}
+                  <span className="jd-candidate">
+                    {" · "}{candidate ? `第 ${candidate.lineNumber} 行 · ${candidate.text}` : "未找到原文候选"}
+                  </span>
+                </p>
+              )
+            })}
+            <p>新增技能：{addedSkills.length > 0 ? addedSkills.join("、") : "无"}</p>
+            <p>移除技能：{removedSkills.length > 0 ? removedSkills.join("、") : "无"}</p>
+            {(addedSkills.length > 0 || removedSkills.length > 0) && (
+              <button
+                className="skills-action-button"
+                type="button"
+                onClick={() => {
+                  setRequiredSkills(originalExtractedSkills.join(","))
+                  setHasAnalyzed(false)
+                }}
+              >
+                恢复提取结果
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="form-actions action-group">
+          <button
+            className="analyze-button"
+            onClick={() => handleAnalyze()}
+            disabled={loading}
+          >
+            {loading ? "分析中..." : "开始分析"}
+          </button>
+
+          <button
+            className="skills-action-button"
+            onClick={() => handleAnalyzeJD()}
+            disabled={loading}
+          >
+            {loading ? "分析中.." : "从JD分析"}
+          </button>
+
+          <button
+            type="button"
+            className="skills-action-button"
+            onClick={handleExtractJD}
+            disabled={loading}
+          >
+            先提取技能
+          </button>
+        </div>
+
+        {hasAnalyzed &&
+          result.submittedJD &&
+          (result.matched.length + result.missing.length > 0) && (
             <button
               className="skills-action-button"
               type="button"
-              onClick={() => {
-                setRequiredSkills(originalExtractedSkills.join(","))
-                setHasAnalyzed(false)
-              }}
+              onClick={() => setRequiredSkills(result.matched.concat(result.missing).join(","))}
             >
-              恢复提取结果
+              将提取技能填入岗位要求
             </button>
           )}
-        </div>
-      )}
+        {hasAnalyzed && <AnalysisResult result={result} />}
 
-      <div className="form-actions action-group">
-        <button
-          className="analyze-button"
-          onClick={() => handleAnalyze()}
-          disabled={loading}
-        >
-          {loading ? "分析中..." : "开始分析"}
-        </button>
+        <section className="history-section">
+          <h2>历史记录</h2>
 
-        <button
-          className="skills-action-button"
-          onClick={() => handleAnalyzeJD()}
-          disabled={loading}
-        >
-          {loading ? "分析中.." : "从JD分析"}
-        </button>
+          <div className="action-group">
+            <button
+              className="history-button"
+              onClick={() => handleLoadHistory()}
+              disabled={historyLoading}
+            >
+              {historyLoading ? "加载中..." : "加载历史"}
+            </button>
 
-        <button
-          type="button"
-          className="skills-action-button"
-          onClick={handleExtractJD}
-          disabled={loading}
-        >
-          先提取技能
-        </button>
-      </div>
+            {hasLoadedHistory && (
+              <button
+                className="history-button"
+                onClick={() => setShowHistory(!showHistory)}
+              >
+                {showHistory ? "收起历史" : "展开历史"}
+              </button>
+            )}
+          </div>
 
-      <p className="error-message">{error}</p>
+          <p className="error-message">{historyError}</p>
 
-      {hasAnalyzed &&
-        result.submittedJD &&
-        (result.matched.length + result.missing.length > 0) && (
-          <button
-            className="skills-action-button"
-            type="button"
-            onClick={() => setRequiredSkills(result.matched.concat(result.missing).join(","))}
-          >
-            将提取技能填入岗位要求
-          </button>
-        )}
-      {hasAnalyzed && <AnalysisResult result={result} />}
-      <section>
-        <h2>双岗位比较</h2>
+          {showHistory && hasLoadedHistory && (
+            <div>
+              <p>已加载历史记录：{histories.length} 条</p>
+
+              {histories.length === 0 && <p>暂无历史记录</p>}
+
+              <ul>
+                {histories.map((history, index) => (
+                  <li key={history.id}>
+                    {history.position}-{(history.rate * 100).toFixed(1)}%
+                    -(分析编号：{history.id})
+                    来源:{history.source === "manual" ? "手动输入分析" : history.source === "jd" ? "JD提取分析" : "历史未标记"}
+                    <button
+                      className = "history-reuse-button"
+                      type="button"
+                      onClick={() => handleReuseHistory(history)}
+                    >
+                      复用记录
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </section>
+
+      <section id="compare-view" aria-labelledby="compare-view-title" hidden={activeView !== "compare"}>
+        <h2 id="compare-view-title">双岗位比较</h2>
 
         <div className = "input-row">
           <label htmlFor = "compare-position-a">A 岗位名</label>
@@ -735,7 +817,7 @@ function App() {
             onChange = {(event) => setPositionA(event.target.value)}
             />
         </div>
-                <div className = "input-row">
+        <div className = "input-row">
           <label htmlFor = "requiredSkillsA">A 岗位要求</label>
           <input
             id = "requiredSkillsA"
@@ -766,61 +848,23 @@ function App() {
         >
           对比岗位
         </button>
-        {compareResult.map((item, index) =>
-            <p key = {index}>{item.position} 
-            - {(item.rate * 100).toFixed(1)}% 
-            - 缺失技能:{item.missing.join("、") || "无"}</p>
-          )
-        }
-      </section>
-
-      <section className="history-section">
-        <h2>历史记录</h2>
-
-        <div className="action-group">
-          <button
-            className="history-button"
-            onClick={() => handleLoadHistory()}
-            disabled={historyLoading}
-          >
-            {historyLoading ? "加载中..." : "加载历史"}
-          </button>
-
-          {hasLoadedHistory && (
-            <button
-              className="history-button"
-              onClick={() => setShowHistory(!showHistory)}
-            >
-              {showHistory ? "收起历史" : "展开历史"}
-            </button>
-          )}
-        </div>
-
-        <p className="error-message">{historyError}</p>
-
-        {showHistory && hasLoadedHistory && (
-          <div>
-            <p>已加载历史记录：{histories.length} 条</p>
-
-            {histories.length === 0 && <p>暂无历史记录</p>}
-
-            <ul>
-              {histories.map((history, index) => (
-                <li key={history.id}>
-                  {history.position}-{(history.rate * 100).toFixed(1)}%
-                  -(分析编号：{history.id})
-                  来源:{history.source === "manual" ? "手动输入分析" : history.source === "jd" ? "JD提取分析" : "历史未标记"}
-                  <button
-                    className = "history-reuse-button"
-                    type="button"
-                    onClick={() => handleReuseHistory(history)}
-                  >
-                    复用记录
-                  </button>
-                </li>
+        {compareResult.length > 0 && (
+          <section className="compare-results" aria-labelledby="compare-results-title">
+            <h3 id="compare-results-title">双岗位比较结果</h3>
+            <div className="compare-results-grid">
+              {compareResult.map((item, index) => (
+                <article className="compare-result-card" key={index}>
+                  <h4>岗位 {item.position}</h4>
+                  <p className="compare-result-label">匹配率</p>
+                  <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
+                  <p className="compare-result-missing">
+                    <span>缺失技能</span>
+                    <strong>{item.missing.join("、") || "无"}</strong>
+                  </p>
+                </article>
               ))}
-            </ul>
-          </div>
+            </div>
+          </section>
         )}
       </section>
     </div>
