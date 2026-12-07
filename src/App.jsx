@@ -4,6 +4,86 @@ import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
 import { attachJdCandidates } from "./jdCandidates"
 
+
+  function SkillPicker({skills}){
+    const skillList = skills
+    const skill = skillList.split(",").map(skill => skill.trim()).filter(skill => skill !== "")
+    const [selectedSkill, setSelectedSkill] = useState("")
+    const validSelectedSkill = skill.includes(selectedSkill) ? selectedSkill : ""
+    const [summary, setSummary] = useState("")
+    const [source, setSource] = useState("")
+
+    return (
+      <>
+        <div className="input-row">
+          <label htmlFor="evidence-skill">证据技能</label>
+          <select
+            id="evidence-skill"
+            className="skill-picker"
+            value={validSelectedSkill}
+            onChange={(event) => {
+              setSelectedSkill(event.target.value)
+              const nextSkill = event.target.value.toLowerCase()
+              const record = JSON.parse(localStorage.getItem(`asa.profile.evidence.${nextSkill}`) || "{}")
+              setSummary(record.summary || "")
+              setSource(record.source || "")
+            }}
+          >
+            <option value="">请选择技能</option>
+            {skill.map((skill, index) => (
+              <option key={index} value={skill}>
+                {skill}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {validSelectedSkill && (
+          <>
+            <div className="input-row">
+              <label htmlFor="evidence-summary">证据摘要</label>
+              <input
+                id="evidence-summary"
+                type="text"
+                placeholder="填写这项技能的使用经历"
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
+              />
+            </div>
+            <div className="input-row">
+              <label htmlFor="evidence-source">证据来源</label>
+              <input
+                id="evidence-source"
+                type="text"
+                placeholder="例如学习笔记或项目记录"
+                value={source}
+                onChange={(event) => setSource(event.target.value)}
+              />
+            </div>
+            <div className="form-actions">
+              <button
+                className="skills-action-button"
+                type="button"
+                onClick={() => {
+                  const evidence = JSON.stringify({
+                    summary,
+                    source
+                  })
+                  if (!validSelectedSkill || summary.trim() === "") {
+                    return
+                  }
+                  localStorage.setItem(`asa.profile.evidence.${validSelectedSkill.toLowerCase()}`, evidence)
+                }}
+              >
+                保存证据
+              </button>
+            </div>
+          </>
+        )}
+      </>
+    )
+  }
+
 function App() {
   const [skills, setSkills] = useState("")
   const [requiredSkills, setRequiredSkills] = useState("")
@@ -24,6 +104,11 @@ function App() {
   const [jd, setJd] = useState("")
   const [originalExtractedSkills, setOriginalExtractedSkills] = useState(null)
   const [jdSections, setJdSections] = useState(null)
+  const [positionA, setPositionA] = useState("")
+  const [positionB, setPositionB] = useState("")
+  const [requiredSkillsA, setRequiredSkillsA] = useState("")
+  const [requiredSkillsB, setRequiredSkillsB] = useState("")
+  const [compareResult, setCompareResult] = useState([])
 
   async function handleAnalyze() {
     const userSkills = skills
@@ -92,6 +177,76 @@ function App() {
       setLoading(false)
     }
   }
+
+  async function handleCompare(){
+      const parsedA = requiredSkillsA
+      .split(",")
+      .map(skill => skill.trim())
+      .filter(skill => skill !== "")
+      const parsedB = requiredSkillsB
+      .split(",")
+      .map(skill => skill.trim())
+      .filter(skill => skill !== "")
+
+      if (parsedA.length === 0 || parsedB.length === 0) {
+        setError("请填写岗位要求")
+        setCompareResult([])
+        return
+      }
+
+      const user_skills = skills
+      .split(",")
+      .map(skill => skill.trim())
+      .filter(skill => skill !== "")
+
+      if (user_skills.length === 0) {
+        setError("请填写我的技能")
+        setCompareResult([])
+        return
+      }
+
+      const data = {
+        user_skills: user_skills,
+        positions : [
+          {position:positionA,required_skills:parsedA},
+          {position:positionB,required_skills:parsedB},
+        ]
+      }
+      setCompareResult([])
+      setLoading(true)
+
+      setError("")
+
+      try {
+        const response = await fetch("http://127.0.0.1:8000/compare",{
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(data)
+        })
+        console.log(
+          "HTTP状态码：",
+          response.status,
+          "是否成功：",
+          response.ok
+        )
+        if (!response.ok) {
+          throw new Error(`HTTP${response.status}`)
+        }
+        const responseData = await response.json()
+
+        setCompareResult([
+          ...responseData.data
+        ])
+      } catch (error) {
+        setError("对比请求失败，请稍后重试")
+        setCompareResult([])
+      } finally {
+        setLoading(false)
+      }
+  }
+
 
   async function handleAnalyzeJD() {
     const userSkills = skills
@@ -350,8 +505,9 @@ function App() {
       <h1 className="page-title">AI Skill Analyzer</h1>
 
       <div className="input-row">
-        <label>岗位名称</label>
+        <label htmlFor="position-name">岗位名称</label>
         <input
+          id="position-name"
           value={position}
           onChange={(event) => {
             setPosition(event.target.value)
@@ -362,36 +518,43 @@ function App() {
       </div>
 
       <div className="input-row">
-        <label>我的技能</label>
-        <input
-          value={skills}
-          onChange={(event) => {
-            setSkills(event.target.value)
-            setHasAnalyzed(false)
-          }}
-          disabled={loading}
-        />
-        <button 
-          type="button"
-          className="skills-action-button"
-          onClick={() => handleSaveSkillProfile()}
-          disabled={loading}
-        >
-          保存技能清单
-        </button>
-        <button 
-          type="button"
-          className="skills-action-button"
-          onClick={() => handleLoadSkillProfile()}
-          disabled={loading}
-        >
-          使用已保存技能
-        </button>
+        <label htmlFor="profile-skills">我的技能</label>
+        <div className="field-with-actions">
+          <input
+            id="profile-skills"
+            value={skills}
+            onChange={(event) => {
+              setSkills(event.target.value)
+              setHasAnalyzed(false)
+            }}
+            disabled={loading}
+          />
+          <div className="action-group">
+            <button 
+              type="button"
+              className="skills-action-button"
+              onClick={() => handleSaveSkillProfile()}
+              disabled={loading}
+            >
+              保存技能清单
+            </button>
+            <button 
+              type="button"
+              className="skills-action-button"
+              onClick={() => handleLoadSkillProfile()}
+              disabled={loading}
+            >
+              使用已保存技能
+            </button>
+          </div>
+        </div>
       </div>
+      <SkillPicker skills={skills} />
 
       <div className="input-row">
-        <label>岗位描述</label>
+        <label htmlFor="position-description">岗位描述</label>
         <textarea
+          id="position-description"
           placeholder="粘贴岗位描述"
           value={jd}
           onChange={(event) => {
@@ -404,14 +567,16 @@ function App() {
         />
       </div>
 
-      <button
-        type="button"
-        className="analyze-button"
-        onClick={handlePreviewJDSections}
-        disabled={loading}
-      >
-        预览 JD 三组
-      </button>
+      <div className="form-actions">
+        <button
+          type="button"
+          className="skills-action-button"
+          onClick={handlePreviewJDSections}
+          disabled={loading}
+        >
+          预览 JD 三组
+        </button>
+      </div>
       
       {jdSections !== null && (
         <div className = "jd-preview">
@@ -472,8 +637,9 @@ function App() {
       )}
 
       <div className="input-row">
-        <label>岗位要求</label>
+        <label htmlFor="required-skills">岗位要求</label>
         <input
+          id="required-skills"
           value={requiredSkills}
           onChange={(event) => {
             setRequiredSkills(event.target.value)
@@ -484,7 +650,7 @@ function App() {
       </div>
 
       {originalExtractedSkills !== null && (
-        <div>
+        <div className="extraction-preview">
           <p>原始提取技能</p>
           {originalExtractedSkills.length === 0 && <p>未提取到技能</p>}
 
@@ -517,30 +683,32 @@ function App() {
         </div>
       )}
 
-      <button
-        className="analyze-button"
-        onClick={() => handleAnalyze()}
-        disabled={loading}
-      >
-        {loading ? "分析中..." : "开始分析"}
-      </button>
+      <div className="form-actions action-group">
+        <button
+          className="analyze-button"
+          onClick={() => handleAnalyze()}
+          disabled={loading}
+        >
+          {loading ? "分析中..." : "开始分析"}
+        </button>
 
-      <button
-        className="analyze-button"
-        onClick={() => handleAnalyzeJD()}
-        disabled={loading}
-      >
-        {loading ? "分析中.." : "从JD分析"}
-      </button>
+        <button
+          className="skills-action-button"
+          onClick={() => handleAnalyzeJD()}
+          disabled={loading}
+        >
+          {loading ? "分析中.." : "从JD分析"}
+        </button>
 
-      <button
-        type="button"
-        className="analyze-button"
-        onClick={handleExtractJD}
-        disabled={loading}
-      >
-        先提取技能
-      </button>
+        <button
+          type="button"
+          className="skills-action-button"
+          onClick={handleExtractJD}
+          disabled={loading}
+        >
+          先提取技能
+        </button>
+      </div>
 
       <p className="error-message">{error}</p>
 
@@ -556,25 +724,77 @@ function App() {
           </button>
         )}
       {hasAnalyzed && <AnalysisResult result={result} />}
+      <section>
+        <h2>双岗位比较</h2>
+
+        <div className = "input-row">
+          <label htmlFor = "compare-position-a">A 岗位名</label>
+          <input
+            id = "compare-position-a"
+            value = {positionA}
+            onChange = {(event) => setPositionA(event.target.value)}
+            />
+        </div>
+                <div className = "input-row">
+          <label htmlFor = "requiredSkillsA">A 岗位要求</label>
+          <input
+            id = "requiredSkillsA"
+            value = {requiredSkillsA}
+            onChange = {(event) => setRequiredSkillsA(event.target.value)}
+            />
+        </div>
+        <div className = "input-row">
+          <label htmlFor = "compare-position-b">B 岗位名</label>
+          <input
+            id = "compare-position-b"
+            value = {positionB}
+            onChange = {(event) => setPositionB(event.target.value)}
+            />
+        </div>
+        <div className = "input-row">
+          <label htmlFor = "requiredSkillsB">B 岗位要求</label>
+          <input
+            id = "requiredSkillsB"
+            value = {requiredSkillsB}
+            onChange = {(event) => setRequiredSkillsB(event.target.value)}
+            />
+        </div>
+        <button 
+          className="compare-button"
+          onClick={() => handleCompare()}
+          disabled={loading}
+        >
+          对比岗位
+        </button>
+        {compareResult.map((item, index) =>
+            <p key = {index}>{item.position} 
+            - {(item.rate * 100).toFixed(1)}% 
+            - 缺失技能:{item.missing.join("、") || "无"}</p>
+          )
+        }
+      </section>
+
       <section className="history-section">
         <h2>历史记录</h2>
 
-        <button
-          className="history-button"
-          onClick={() => handleLoadHistory()}
-          disabled={historyLoading}
-        >
-          {historyLoading ? "加载中..." : "加载历史"}
-        </button>
-
-        {hasLoadedHistory && (
+        <div className="action-group">
           <button
             className="history-button"
-            onClick={() => setShowHistory(!showHistory)}
+            onClick={() => handleLoadHistory()}
+            disabled={historyLoading}
           >
-            {showHistory ? "收起历史" : "展开历史"}
+            {historyLoading ? "加载中..." : "加载历史"}
           </button>
-        )}
+
+          {hasLoadedHistory && (
+            <button
+              className="history-button"
+              onClick={() => setShowHistory(!showHistory)}
+            >
+              {showHistory ? "收起历史" : "展开历史"}
+            </button>
+          )}
+        </div>
 
         <p className="error-message">{historyError}</p>
 

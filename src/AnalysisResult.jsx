@@ -1,6 +1,5 @@
 import { findJdCandidate } from "./jdCandidates"
 
-
 function AnalysisResult(props){
   const result = props.result
   const submittedJD = result.submittedJD
