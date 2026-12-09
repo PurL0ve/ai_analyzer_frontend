@@ -108,6 +108,10 @@ function App() {
   const [positionB, setPositionB] = useState("")
   const [requiredSkillsA, setRequiredSkillsA] = useState("")
   const [requiredSkillsB, setRequiredSkillsB] = useState("")
+  const [jdTextB, setJdTextB] = useState("")
+  const [submittedJdTextB, setSubmittedJdTextB] = useState("")
+  const [jdTextA, setJdTextA] = useState("")
+  const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
   const [activeView, setActiveView] = useState("analysis")
 
@@ -187,6 +191,8 @@ function App() {
   }
 
   async function handleCompare(){
+      const jdTextBAtSubmit = jdTextB
+      const jdTextAAtSubmit = jdTextA
       const parsedA = requiredSkillsA
       .split(",")
       .map(skill => skill.trim())
@@ -247,6 +253,8 @@ function App() {
         setCompareResult([
           ...responseData.data
         ])
+        setSubmittedJdTextB(jdTextBAtSubmit)
+        setSubmittedJdTextA(jdTextAAtSubmit)
       } catch (error) {
         setError("对比请求失败，请稍后重试")
         setCompareResult([])
@@ -826,6 +834,14 @@ function App() {
             />
         </div>
         <div className = "input-row">
+          <label htmlFor = "jdTextA">A 岗位 JD 原文(可选)</label>
+          <textarea
+            id = "jdTextA"
+            value = {jdTextA}
+            onChange = {(event) => setJdTextA(event.target.value)}
+          />
+        </div>
+        <div className = "input-row">
           <label htmlFor = "compare-position-b">B 岗位名</label>
           <input
             id = "compare-position-b"
@@ -840,6 +856,14 @@ function App() {
             value = {requiredSkillsB}
             onChange = {(event) => setRequiredSkillsB(event.target.value)}
             />
+        </div>
+        <div className = "input-row">
+        <label htmlFor = "jdTextB">B 岗位 JD 原文(可选)</label>
+        <textarea
+          id = "jdTextB"
+          value = {jdTextB}
+          onChange = {(event) => setJdTextB(event.target.value)}
+        />
         </div>
         <button 
           className="compare-button"
@@ -857,10 +881,55 @@ function App() {
                   <h4>岗位 {item.position}</h4>
                   <p className="compare-result-label">匹配率</p>
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
+                  <ul>
+                    {item.matched.map((skill) => {
+                      const key = `asa.profile.evidence.${skill.toLowerCase()}`
+                      const text = localStorage.getItem(key)
+                      const record = text === null ? null : JSON.parse(text)
+
+                      return (
+                        <li key={skill}>
+                          <div>{skill}</div>
+                          {record ? (
+                            <div>
+                              <div>摘要：{record.summary}</div>
+                              <div>来源：{record.source || "未填写"}</div>
+                            </div>
+                          ) : (
+                            <div>暂无个人证据</div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
                   <p className="compare-result-missing">
                     <span>缺失技能</span>
                     <strong>{item.missing.join("、") || "无"}</strong>
                   </p>
+                      {index === 1 && (
+                        submittedJdTextB.trim() ? (
+                          <details>
+                            <summary>查看本次 JD 原文</summary>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                              {submittedJdTextB}
+                            </pre>
+                          </details>
+                        ) : (
+                          <p>未提供 JD 原文</p>
+                        )
+                      )}
+                      {index === 0 && (
+                        submittedJdTextA.trim() ? (
+                          <details>
+                            <summary>查看本次 JD 原文</summary>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                              {submittedJdTextA}
+                            </pre>
+                          </details>
+                        ) : (
+                          <p>未提供 JD 原文</p>
+                        )
+                      )}
                 </article>
               ))}
             </div>
