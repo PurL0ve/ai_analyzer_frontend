@@ -113,6 +113,7 @@ function App() {
   const [jdTextA, setJdTextA] = useState("")
   const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
+  const [missingSkills, setMissingSkills] = useState({"A": [], "B": []})
   const [activeView, setActiveView] = useState("analysis")
 
   function handleViewChange(view) {
@@ -121,7 +122,29 @@ function App() {
     setActiveView(view)
     setError("")
   }
+  async function handleBringToA(){
+    setPositionA(position)
+    setRequiredSkillsA(requiredSkills)
+    setJdTextA(jd)
 
+    handleViewChange("compare")
+  }
+
+  async function handleBringToB(){
+    setPositionB(position)
+    setRequiredSkillsB(requiredSkills)
+    setJdTextB(jd)
+
+    handleViewChange("compare")
+  }
+
+  function handleConfirmMissing(side, skill){
+    setMissingSkills(prev => ({...prev, [side]: [...prev[side], skill]}))
+  }
+
+  function handleUndoConfirmMissing(side, skill){
+    setMissingSkills(prev => ({...prev, [side]: prev[side].filter(currentSkill => currentSkill !== skill)}))
+  }
   async function handleAnalyze() {
     const userSkills = skills
       .split(",")
@@ -249,10 +272,10 @@ function App() {
           throw new Error(`HTTP${response.status}`)
         }
         const responseData = await response.json()
-
         setCompareResult([
           ...responseData.data
         ])
+        setMissingSkills({"A": [], "B": []})
         setSubmittedJdTextB(jdTextBAtSubmit)
         setSubmittedJdTextA(jdTextAAtSubmit)
       } catch (error) {
@@ -688,6 +711,22 @@ function App() {
             disabled={loading}
           />
         </div>
+        <button
+          type = "button"
+          className = "skills-action-button"
+          onClick={() => handleBringToA()}
+          disabled={loading}
+          >
+            带入岗位A
+        </button>
+        <button 
+          type = "button"
+          className = "skills-action-button"
+          onClick={() => handleBringToB()}
+          disabled={loading}
+          >
+            带入岗位B
+        </button>
 
         {originalExtractedSkills !== null && (
           <div className="extraction-preview">
@@ -876,8 +915,11 @@ function App() {
           <section className="compare-results" aria-labelledby="compare-results-title">
             <h3 id="compare-results-title">双岗位比较结果</h3>
             <div className="compare-results-grid">
-              {compareResult.map((item, index) => (
-                <article className="compare-result-card" key={index}>
+              {compareResult.map((item, index) => {
+                  const side = index === 0 ? "A" : "B"
+                  const confirmedForSide = missingSkills[side]
+                return (
+                  <article className="compare-result-card" key={index}>
                   <h4>岗位 {item.position}</h4>
                   <p className="compare-result-label">匹配率</p>
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
@@ -904,7 +946,32 @@ function App() {
                   </ul>
                   <p className="compare-result-missing">
                     <span>缺失技能</span>
-                    <strong>{item.missing.join("、") || "无"}</strong>
+                    <strong>{item.missing.length === 0 ? "无" : item.missing.map((skill) => 
+                      {const status = confirmedForSide.includes(skill) 
+                        ? "已确认缺失" 
+                        : "待确认"
+                        return <span key={skill}>
+                          {skill}({status})
+                          {status === "待确认" && (
+                            <button
+                            type = "button"
+                            onClick = {() => handleConfirmMissing(side, skill)}
+                          >
+                            确认缺失
+                          </button>
+                          )}
+                          {status === "已确认缺失" && (
+                            <button
+                            type = "button"
+                            onClick = {() => handleUndoConfirmMissing(side, skill)}
+                          >
+                            撤回确认
+                          </button>
+                          )}
+                          </span>
+                      })}
+                    </strong>
+
                   </p>
                       {index === 1 && (
                         submittedJdTextB.trim() ? (
@@ -931,7 +998,8 @@ function App() {
                         )
                       )}
                 </article>
-              ))}
+                )
+              })}
             </div>
           </section>
         )}
