@@ -110,12 +110,15 @@ function App() {
   const [requiredSkillsA, setRequiredSkillsA] = useState("")
   const [requiredSkillsB, setRequiredSkillsB] = useState("")
   const [jdTextB, setJdTextB] = useState("")
+  const [jdSourceB, setJdSourceB] = useState(null)
   const [submittedJdTextB, setSubmittedJdTextB] = useState("")
   const [jdTextA, setJdTextA] = useState("")
+  const [jdSourceA, setJdSourceA] = useState(null)
   const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
   const [missingSkills, setMissingSkills] = useState({"A": [], "B": []})
   const [bringSource, setBringSource] = useState({ A: null, B: null })
+  const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
   const [jdSource, setJdSource] = useState(null)
 
@@ -129,6 +132,7 @@ function App() {
     setPositionA(position)
     setRequiredSkillsA(requiredSkills)
     setJdTextA(jd)
+    setJdSourceA(jdSource)
 
     setBringSource(prev => ({...prev, A: requirement.kind === "current" ? "jd" : "manual"}))
 
@@ -139,6 +143,7 @@ function App() {
     setPositionB(position)
     setRequiredSkillsB(requiredSkills)
     setJdTextB(jd)
+    setJdSourceB(jdSource)
 
     setBringSource(prev => ({...prev, B: requirement.kind === "current" ? "jd" : "manual"}))
     handleViewChange("compare")
@@ -225,8 +230,17 @@ function App() {
   }
 
   async function handleCompare(){
+      if (requirementA.kind === "stale" || requirementB.kind === "stale") {
+        setError("岗位要求来自上一份 JD，请先重新提取或确认按手工要求继续")
+        return
+      }
+
       const jdTextBAtSubmit = jdTextB
       const jdTextAAtSubmit = jdTextA
+
+      const submittedBringSourceA = bringSource.A
+      const submittedBringSourceB = bringSource.B
+
       const parsedA = requiredSkillsA
       .split(",")
       .map(skill => skill.trim())
@@ -289,6 +303,8 @@ function App() {
         setMissingSkills({"A": [], "B": []})
         setSubmittedJdTextB(jdTextBAtSubmit)
         setSubmittedJdTextA(jdTextAAtSubmit)
+
+        setSubmittedBringSource(prev => ({...prev, A: submittedBringSourceA, B: submittedBringSourceB}))
       } catch {
         setError("对比请求失败，请稍后重试")
         setCompareResult([])
@@ -436,7 +452,11 @@ function App() {
     const required_skills = jdSections.required_skills.map(skill =>
       skill.trim()
     )
-    return setRequiredSkills(required_skills.join(","))
+    const required_skills_pre = required_skills.join(",")
+
+    setJdSource({ jd: normalizeJd(jd), skills: required_skills_pre })
+
+    return setRequiredSkills(required_skills_pre)
   }
 
   async function handleReuseHistory(history) {
@@ -472,6 +492,8 @@ function App() {
   }
 
   const requirement = requirementState(jdSource, jd, requiredSkills)
+  const requirementA = requirementState(jdSourceA, jdTextA, requiredSkillsA)
+  const requirementB = requirementState(jdSourceB, jdTextB, requiredSkillsB)
 
   const jdLines = jd.split(/\r?\n/)
   const previewSections = jdSections === null ? null : attachJdCandidates(jdLines, jdSections)
@@ -844,7 +866,12 @@ function App() {
             <button
               className="skills-action-button"
               type="button"
-              onClick={() => setRequiredSkills(result.matched.concat(result.missing).join(","))}
+              onClick={() => {
+                const skillsCombined = result.matched.concat(result.missing).join(",")
+                setJdSource({ jd: normalizeJd(result.submittedJD), skills: skillsCombined })
+                setRequiredSkills(skillsCombined)
+              }
+            }
             >
               将提取技能填入岗位要求
             </button>
@@ -891,6 +918,7 @@ function App() {
                       className = "history-reuse-button"
                       type="button"
                       onClick={() => handleReuseHistory(history)}
+                      disabled = {loading}
                     >
                       复用记录
                     </button>
@@ -928,6 +956,24 @@ function App() {
             value = {jdTextA}
             onChange = {(event) => setJdTextA(event.target.value)}
           />
+        {requirementA.kind === "stale" && (
+          <>
+            <p className="requirement-source">
+              A 岗位的要求来自上一份 JD，与当前描述不一致。
+            </p>
+            <button
+              type="button"
+              className="skills-action-button"
+              onClick={() => {
+                setJdSourceA(null)
+                setBringSource(prev => ({ ...prev, A: "manual" }))
+              }}
+              disabled={loading}
+            >
+              保留这份要求（作为手工要求）
+            </button>
+          </>
+        )}
         </div>
         <div className = "input-row">
           <label htmlFor = "compare-position-b">B 岗位名</label>
@@ -952,6 +998,24 @@ function App() {
           value = {jdTextB}
           onChange = {(event) => setJdTextB(event.target.value)}
         />
+        {requirementB.kind === "stale" && (
+          <>
+            <p className = "requirement-source">
+              B 岗位的要求来自上一份 JD，与当前描述不一致。
+            </p>
+            <button
+              type="button"
+              className="skills-action-button"
+              onClick={() => {
+                setJdSourceB(null)
+                setBringSource(prev => ({ ...prev, B: "manual" }))
+              }}
+              disabled={loading}
+            >
+              保留这份要求（作为手工要求）
+            </button>
+          </>
+        )}
         </div>
         <button 
           className="compare-button"
@@ -971,8 +1035,8 @@ function App() {
                   <article className="compare-result-card" key={index}>
                   <h4>岗位 {item.position}</h4>
                   <p className = "requirement-source">
-                    {bringSource[side] === "jd" && "要求来源：来自 JD"}
-                    {bringSource[side] === "manual" && "要求来源：手工填写"}
+                    {submittedBringSource[side] === "jd" && "要求来源：来自 JD"}
+                    {submittedBringSource[side] === "manual" && "要求来源：手工填写"}
                   </p>
                   <p className="compare-result-label">匹配率</p>
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
