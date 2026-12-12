@@ -20,6 +20,10 @@ export function sameSkills(a, b){
   return true
 }
 
+
+//manual 手工填写岗位要求
+//current 当前岗位要求
+//stale 过期的岗位要求
 export function requirementState(source,jdText,requiredText){
   if (source === null)
     return {

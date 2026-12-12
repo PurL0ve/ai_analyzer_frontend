@@ -115,6 +115,7 @@ function App() {
   const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
   const [missingSkills, setMissingSkills] = useState({"A": [], "B": []})
+  const [bringSource, setBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
   const [jdSource, setJdSource] = useState(null)
 
@@ -129,6 +130,8 @@ function App() {
     setRequiredSkillsA(requiredSkills)
     setJdTextA(jd)
 
+    setBringSource(prev => ({...prev, A: requirement.kind === "current" ? "jd" : "manual"}))
+
     handleViewChange("compare")
   }
 
@@ -137,6 +140,7 @@ function App() {
     setRequiredSkillsB(requiredSkills)
     setJdTextB(jd)
 
+    setBringSource(prev => ({...prev, B: requirement.kind === "current" ? "jd" : "manual"}))
     handleViewChange("compare")
   }
 
@@ -440,6 +444,11 @@ function App() {
     setSkills(history.user_skills)
     setRequiredSkills(history.required_skills)
     setHasAnalyzed(false)
+
+    setJd("")
+    setJdSections(null)
+    setOriginalExtractedSkills(null)
+    setJdSource(null)
   }
 
   async function handleSaveSkillProfile(){
@@ -755,7 +764,7 @@ function App() {
           type = "button"
           className = "skills-action-button"
           onClick={() => handleBringToA()}
-          disabled={loading}
+          disabled={loading || requirement.kind === "stale"}
           >
             带入岗位A
         </button>
@@ -763,7 +772,7 @@ function App() {
           type = "button"
           className = "skills-action-button"
           onClick={() => handleBringToB()}
-          disabled={loading}
+          disabled={loading || requirement.kind === "stale"}
           >
             带入岗位B
         </button>
@@ -961,6 +970,10 @@ function App() {
                 return (
                   <article className="compare-result-card" key={index}>
                   <h4>岗位 {item.position}</h4>
+                  <p className = "requirement-source">
+                    {bringSource[side] === "jd" && "要求来源：来自 JD"}
+                    {bringSource[side] === "manual" && "要求来源：手工填写"}
+                  </p>
                   <p className="compare-result-label">匹配率</p>
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
                   <ul>
