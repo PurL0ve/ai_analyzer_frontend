@@ -148,6 +148,11 @@ function App() {
     setMissingSkills(prev => ({...prev, [side]: prev[side].filter(currentSkill => currentSkill !== skill)}))
   }
   async function handleAnalyze() {
+    if (requirement.kind === "stale") {
+      setError("岗位要求来自上一份 JD，请先重新提取或确认按手工要求继续")
+      return
+    }
+
     const userSkills = skills
       .split(",")
       .map(skill => skill.trim())
@@ -714,6 +719,26 @@ function App() {
             {requirement.kind === "stale" && "岗位要求来自上一份 JD，与当前描述不一致"}
           </p>
         )}
+        {requirement.kind === "stale" && (
+          <div className = "action-group">
+            <button 
+              type = "button"
+              className = "skills-action-button"
+              onClick = {handleExtractJD}
+              disabled={loading}
+              >
+                按新 JD 重新提取
+              </button>
+            <button
+                type="button"
+                className="skills-action-button"
+                onClick={() => setJdSource(null)}
+                disabled={loading}
+              >
+                保留这份要求（作为手工要求）
+            </button>
+          </div>
+        )}
         <div className="input-row">
           <label htmlFor="required-skills">岗位要求</label>
           <input
@@ -781,7 +806,7 @@ function App() {
           <button
             className="analyze-button"
             onClick={() => handleAnalyze()}
-            disabled={loading}
+            disabled={loading || requirement.kind === "stale"}
           >
             {loading ? "分析中..." : "开始分析"}
           </button>
