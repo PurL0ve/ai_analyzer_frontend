@@ -3,6 +3,7 @@ import { useState } from "react"
 import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
 import { attachJdCandidates } from "./jdCandidates"
+import { normalizeJd, requirementState } from "./skills.js"
 
 
   function SkillPicker({skills}){
@@ -115,6 +116,7 @@ function App() {
   const [compareResult, setCompareResult] = useState([])
   const [missingSkills, setMissingSkills] = useState({"A": [], "B": []})
   const [activeView, setActiveView] = useState("analysis")
+  const [jdSource, setJdSource] = useState(null)
 
   function handleViewChange(view) {
     if (view === activeView) return
@@ -205,7 +207,7 @@ function App() {
         ...responseData.data,
         submittedRequiredSkills: requiredSkillsList
       })
-    } catch (error) {
+    } catch {
       setError("分析请求失败，请稍后重试")
       setHasAnalyzed(false)
     } finally {
@@ -278,7 +280,7 @@ function App() {
         setMissingSkills({"A": [], "B": []})
         setSubmittedJdTextB(jdTextBAtSubmit)
         setSubmittedJdTextA(jdTextAAtSubmit)
-      } catch (error) {
+      } catch {
         setError("对比请求失败，请稍后重试")
         setCompareResult([])
       } finally {
@@ -339,7 +341,7 @@ function App() {
         ...responseData.data,
         submittedJD: jd
       })
-    } catch (error) {
+    } catch {
       setError("JD分析请求失败，请稍后重试")
       setHasAnalyzed(false)
     } finally {
@@ -398,11 +400,15 @@ function App() {
       }
 
       const extractedSkills = responseData.data.required_skills
+
+      if (extractedSkills.length === 0) {
+          setError("未提取到技能，已保留原有岗位要求")
+          return
+      }
+
       setOriginalExtractedSkills(extractedSkills)
       setRequiredSkills(extractedSkills.join(","))
-      if (extractedSkills.length === 0) {
-        setError("未提取到技能，请手动填写岗位要求")
-      }
+      setJdSource({ jd: normalizeJd(jd), skills: extractedSkills.join(",") })  //jd 管"过期判定"，skills 管"修改判定"。缺一个，对应那半边的保护就没了
     } catch {
       setError("技能提取请求失败，请稍后重试")
     } finally {
@@ -450,6 +456,8 @@ function App() {
     setSkills(savedProfile)
     setHasAnalyzed(false)
   }
+
+  const requirement = requirementState(jdSource, jd, requiredSkills)
 
   const jdLines = jd.split(/\r?\n/)
   const previewSections = jdSections === null ? null : attachJdCandidates(jdLines, jdSections)
@@ -532,7 +540,7 @@ function App() {
       }
 
       setJdSections(jdSections)
-    } catch (error) {
+    } catch {
       setError("技能提取请求失败，请稍后重试")
     } finally {
       setLoading(false)
@@ -698,7 +706,14 @@ function App() {
             </ul>
           </div>
         )}
-
+        {(requiredSkills.trim() !== "" || jdSource !== null) && (
+          <p className = "requirement-source">
+            {requirement.kind === "manual" && "手工填写的岗位要求"}
+            {requirement.kind === "current" && "岗位要求来自当前 JD"
+            + (requirement.edited ? "（已手工修改）" : "")}
+            {requirement.kind === "stale" && "岗位要求来自上一份 JD，与当前描述不一致"}
+          </p>
+        )}
         <div className="input-row">
           <label htmlFor="required-skills">岗位要求</label>
           <input
@@ -833,7 +848,7 @@ function App() {
               {histories.length === 0 && <p>暂无历史记录</p>}
 
               <ul>
-                {histories.map((history, index) => (
+                {histories.map((history) => (
                   <li key={history.id}>
                     {history.position}-{(history.rate * 100).toFixed(1)}%
                     -(分析编号：{history.id})
