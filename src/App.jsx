@@ -4,13 +4,13 @@ import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
 import { attachJdCandidates } from "./jdCandidates"
 import { normalizeJd, requirementState } from "./skills.js"
-
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 
   function SkillPicker({skills}){
     const skillList = skills
     const skill = skillList.split(",").map(skill => skill.trim()).filter(skill => skill !== "")
     const [selectedSkill, setSelectedSkill] = useState("")
-    const validSelectedSkill = skill.includes(selectedSkill) ? selectedSkill : ""
+    const validSelectedSkill = skill.includes(selectedSkill) ? selectedSkill : "" // 确保选择的技能在技能列表中
     const [summary, setSummary] = useState("")
     const [source, setSource] = useState("")
 
@@ -121,6 +121,21 @@ function App() {
   const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
   const [jdSource, setJdSource] = useState(null)
+  const [profile, setProfile] = useState("")
+  const [previewBrowse,setPreViewBrowse] = useState(null)
+  const [profileItem, setProfileItem] = useState("")
+  const [profileSource, setProfileSource] = useState("")
+  const [archive, setArchive] = useState(() => {
+    try {
+      const text = localStorage.getItem(`asa.profile.resume-excerpt`)
+      if (text === null){
+        return null
+      }
+      return JSON.parse(text)
+    }catch{
+      return null
+    }
+  })
 
   function handleViewChange(view) {
     if (view === activeView) return
@@ -194,7 +209,7 @@ function App() {
     setError("")
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/analyze", {
+      const response = await fetch(`${API_BASE_URL}/analyze`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -280,7 +295,7 @@ function App() {
       setError("")
 
       try {
-        const response = await fetch("http://127.0.0.1:8000/compare",{
+        const response = await fetch(`${API_BASE_URL}/compare`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json"
@@ -337,7 +352,7 @@ function App() {
     setError("")
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/analyze-jd", {
+      const response = await fetch(`${API_BASE_URL}/analyze-jd`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -379,7 +394,7 @@ function App() {
     setHistoryLoading(true)
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/history")
+      const response = await fetch(`${API_BASE_URL}/history`)
 
       if (!response.ok) {
         throw new Error(`HTTP${response.status}`)
@@ -409,7 +424,7 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/extract-jd", {
+      const response = await fetch(`${API_BASE_URL}/extract-jd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jd })
@@ -555,7 +570,7 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/extract-jd-sections", {
+      const response = await fetch(`${API_BASE_URL}/extract-jd-sections`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jd })
@@ -605,6 +620,15 @@ function App() {
           disabled={loading}
         >
           双岗位比较
+        </button>
+        <button
+        type = "button"
+        aria-controls = "profile-view"
+        aria-pressed = {activeView === "profile"}
+        onClick = {() => handleViewChange("profile")}
+        disabled = {loading}
+        >
+        个人档案
         </button>
       </nav>
 
@@ -929,7 +953,117 @@ function App() {
           )}
         </section>
       </section>
+      <section id = "profile-view" hidden = {activeView !== "profile"}>
+      <div className = "input-row">
+        <label htmlFor = "profile-excerpt">个人档案</label>
+        <textarea
+          id = "profile-excerpt"
+          placeholder = "粘贴一段简历短摘"
+          value = {profile}
+          onChange = {(event) => {
+          setProfile(event.target.value)
+          }}
+          disabled = {loading}
+        />
+        <label htmlFor = "profile-item">核对项</label>
+        <textarea
+          id = "profile-item"
+          placeholder = "核对项"
+          value = {profileItem}
+          onChange = {(event) => {
+          setProfileItem(event.target.value)
+          }}
+          disabled = {loading}
+        />
+        <label htmlFor = "profile-source">个人档案来源</label>
+        <textarea
+          id = "profile-source"
+          placeholder = "个人档案来源"
+          value = {profileSource}
+          onChange = {(event) => {
+          setProfileSource(event.target.value)
+          }}
+          disabled = {loading}
+        />
+      </div>
+      <div className = "form-action">
+      <button 
+        type = "button"
+        className = "skills-action-button"
+        onClick={() => setPreViewBrowse({ excerpt: profile, item: profileItem, source: profileSource })}
+        disabled = {loading || profile.trim() === ""}
+      >
+        简历短摘预览
+      </button>	
+      </div>
 
+      {previewBrowse !== null && (
+        <>
+          <p style={{ whiteSpace: "pre-wrap" }}>{previewBrowse.excerpt}</p>
+          <p style={{ whiteSpace: "pre-wrap" }}>{previewBrowse.item}</p>
+          <p style={{ whiteSpace: "pre-wrap" }}>{previewBrowse.source}</p>
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="skills-action-button"
+              disabled={loading || profile.trim() === ""}
+              onClick={() => {
+                const archiveRecord = archive?.current ?? null
+                
+                if (archiveRecord?.excerpt === previewBrowse?.excerpt && archiveRecord?.item === previewBrowse?.item && archiveRecord?.source === previewBrowse?.source) {
+                  return
+                }
+
+                const record = {
+                  current: previewBrowse,
+                  previous: archiveRecord,
+                }
+
+                localStorage.setItem(
+                  "asa.profile.resume-excerpt",
+                  JSON.stringify(record)
+                )
+                setArchive(record)
+              }}
+            >
+              确认入档
+            </button>
+          </div>
+        </>
+      )}
+      {archive?.current && (
+      <>
+        <div>
+          <h3>已保存档案</h3>
+          <p style = {{ whiteSpace: "pre-wrap" }}>{archive.current.excerpt}</p>
+          <p>核对项: {archive.current.item}</p>
+          <p>来源: {archive.current.source}</p>
+        </div>
+        <button
+          type = "button"
+          className = "skills-action-button"
+          onClick = {() => {
+            setProfile(archive.current.excerpt)
+            setProfileItem(archive.current.item)
+            setProfileSource(archive.current.source)
+            setPreViewBrowse(null)
+          }}
+        >
+          编辑档案
+        </button>
+      </>
+      )}
+      {archive?.previous && (
+        <details>
+          <summary>上一份档案</summary>
+          <p style = {{ whiteSpace: "pre-wrap" }}>{archive.previous.excerpt}</p>
+          <p>核对项: {archive.previous.item}</p>
+          <p>来源: {archive.previous.source}</p>
+        </details>
+      )
+      }
+      </section>
       <section id="compare-view" aria-labelledby="compare-view-title" hidden={activeView !== "compare"}>
         <h2 id="compare-view-title">双岗位比较</h2>
 

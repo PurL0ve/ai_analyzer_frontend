@@ -2,6 +2,7 @@ import { findJdCandidate } from "./jdCandidates"
 
 function AnalysisResult(props){
   const result = props.result
+  const scoredRequirements = result.required_skills ?? result.submittedRequiredSkills
   const submittedJD = result.submittedJD
   let lines = []
 
@@ -11,10 +12,10 @@ function AnalysisResult(props){
 
   return (
     <div className = "result-box">
-      {result.submittedRequiredSkills?.length > 0 && (
+      {scoredRequirements?.length > 0 && (
         <div>
           <h2>本次匹配的岗位要求:</h2>
-          <p>{result.submittedRequiredSkills.join("、")}</p>
+          <p>{scoredRequirements.join("、")}</p>
         </div>
       )}
 
