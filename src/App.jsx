@@ -6,6 +6,75 @@ import { attachJdCandidates } from "./jdCandidates"
 import { normalizeJd, requirementState } from "./skills.js"
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 
+async function postJson(path, payload, fallbackMessage) {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 35_000)
+
+  try {
+    let response
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+    } catch {
+      if (controller.signal.aborted) {
+        return {
+          "ok": false,
+          "message": "请求等待超时，请稍后重试",
+        }
+      } else {
+        return {
+          "ok": false,
+          "message": "无法连接分析服务，请确认后端已启动后重试"
+        }
+      }
+    }
+
+    if (!response.ok) {
+      const errorData = await response.json()
+      const message = errorData.detail
+
+      if (typeof message === "string" && message.trim() !== "") {
+        return {
+          "ok": false,
+          "message": message
+        }
+      }
+      return {
+        "ok": false,
+        "message": fallbackMessage
+      }
+    }
+
+    const data = await response.json()
+    return {
+      "ok": true,
+      "body": data,
+      "status": response.status,
+    }
+
+  } catch {
+    if (controller.signal.aborted) {
+      return {
+        "ok": false,
+        "message": "请求等待超时，请稍后重试",
+      }
+    } else {
+      return {
+        "ok": false,
+        "message": fallbackMessage
+      }
+    }
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
   function SkillPicker({skills}){
     const skillList = skills
     const skill = skillList.split(",").map(skill => skill.trim()).filter(skill => skill !== "")
@@ -116,7 +185,7 @@ function App() {
   const [jdSourceA, setJdSourceA] = useState(null)
   const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
-  const [missingSkills, setMissingSkills] = useState({"A": [], "B": []})
+  const [requirementReviews, setRequirementReviews] = useState({ A: {}, B: {} })
   const [bringSource, setBringSource] = useState({ A: null, B: null })
   const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
@@ -143,6 +212,14 @@ function App() {
     setActiveView(view)
     setError("")
   }
+  function handleRequirementReview(side, skill, nextStatus){
+    setRequirementReviews(prev => (
+      {
+        ...prev,
+        [side]: {...prev[side], [skill]: nextStatus}
+      }
+    ))
+  }
   async function handleBringToA(){
     setPositionA(position)
     setRequiredSkillsA(requiredSkills)
@@ -162,14 +239,6 @@ function App() {
 
     setBringSource(prev => ({...prev, B: requirement.kind === "current" ? "jd" : "manual"}))
     handleViewChange("compare")
-  }
-
-  function handleConfirmMissing(side, skill){
-    setMissingSkills(prev => ({...prev, [side]: [...prev[side], skill]}))
-  }
-
-  function handleUndoConfirmMissing(side, skill){
-    setMissingSkills(prev => ({...prev, [side]: prev[side].filter(currentSkill => currentSkill !== skill)}))
   }
   async function handleAnalyze() {
     if (requirement.kind === "stale") {
@@ -209,33 +278,20 @@ function App() {
     setError("")
 
     try {
-      const response = await fetch(`${API_BASE_URL}/analyze`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(data)
-      })
-
-      console.log(
-        "HTTP状态码：",
-        response.status,
-        "是否成功：",
-        response.ok
+      const res = await postJson(
+        `/analyze`,
+        data,
+        "分析请求失败，请稍后重试"
       )
 
-      if (!response.ok) {
-        throw new Error(`HTTP${response.status}`)
+      if (!res.ok) {
+        setError(res.message)
+        setHasAnalyzed(false)
+        return
       }
 
-      const responseData = await response.json()
-
       setHasAnalyzed(true)
-
-      setResult({
-        ...responseData.data,
-        submittedRequiredSkills: requiredSkillsList
-      })
+      setResult({ ...res.body.data, submittedRequiredSkills: requiredSkillsList })
     } catch {
       setError("分析请求失败，请稍后重试")
       setHasAnalyzed(false)
@@ -244,90 +300,84 @@ function App() {
     }
   }
 
-  async function handleCompare(){
-      if (requirementA.kind === "stale" || requirementB.kind === "stale") {
-        setError("岗位要求来自上一份 JD，请先重新提取或确认按手工要求继续")
-        return
-      }
+  async function handleCompare() {
+    if (requirementA.kind === "stale" || requirementB.kind === "stale") {
+      setError("岗位要求来自上一份 JD，请先重新提取或确认按手工要求继续")
+      return
+    }
 
-      const jdTextBAtSubmit = jdTextB
-      const jdTextAAtSubmit = jdTextA
+    const jdTextBAtSubmit = jdTextB
+    const jdTextAAtSubmit = jdTextA
 
-      const submittedBringSourceA = bringSource.A
-      const submittedBringSourceB = bringSource.B
+    const submittedBringSourceA = bringSource.A
+    const submittedBringSourceB = bringSource.B
 
-      const parsedA = requiredSkillsA
+    const parsedA = requiredSkillsA
       .split(",")
       .map(skill => skill.trim())
       .filter(skill => skill !== "")
-      const parsedB = requiredSkillsB
-      .split(",")
-      .map(skill => skill.trim())
-      .filter(skill => skill !== "")
-
-      if (parsedA.length === 0 || parsedB.length === 0) {
-        setError("请填写岗位要求")
-        setCompareResult([])
-        return
-      }
-
-      const user_skills = skills
+    const parsedB = requiredSkillsB
       .split(",")
       .map(skill => skill.trim())
       .filter(skill => skill !== "")
 
-      if (user_skills.length === 0) {
-        setError("请填写我的技能")
-        setCompareResult([])
-        return
-      }
-
-      const data = {
-        user_skills: user_skills,
-        positions : [
-          {position:positionA,required_skills:parsedA},
-          {position:positionB,required_skills:parsedB},
-        ]
-      }
+    if (parsedA.length === 0 || parsedB.length === 0) {
+      setError("请填写岗位要求")
       setCompareResult([])
-      setLoading(true)
+      return
+    }
 
-      setError("")
+    const user_skills = skills
+    .split(",")
+    .map(skill => skill.trim())
+    .filter(skill => skill !== "")
 
-      try {
-        const response = await fetch(`${API_BASE_URL}/compare`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(data)
-        })
-        console.log(
-          "HTTP状态码：",
-          response.status,
-          "是否成功：",
-          response.ok
-        )
-        if (!response.ok) {
-          throw new Error(`HTTP${response.status}`)
-        }
-        const responseData = await response.json()
-        setCompareResult([
-          ...responseData.data
-        ])
-        setMissingSkills({"A": [], "B": []})
-        setSubmittedJdTextB(jdTextBAtSubmit)
-        setSubmittedJdTextA(jdTextAAtSubmit)
+    if (user_skills.length === 0) {
+      setError("请填写我的技能")
+      setCompareResult([])
+      return
+    }
 
-        setSubmittedBringSource(prev => ({...prev, A: submittedBringSourceA, B: submittedBringSourceB}))
-      } catch {
-        setError("对比请求失败，请稍后重试")
+    const data = {
+      user_skills: user_skills,
+      positions: [
+        { position: positionA, required_skills: parsedA },
+        { position: positionB, required_skills: parsedB },
+      ]
+    }
+    setCompareResult([])
+    setLoading(true)
+
+    setError("")
+
+    try {
+      const res = await postJson(
+        `/compare`,
+        data,
+        "对比请求失败，请稍后重试"
+      )
+
+      if (!res.ok) {
+        setError(res.message)
         setCompareResult([])
-      } finally {
-        setLoading(false)
+        return
       }
-  }
 
+      const result = [...res.body.data]
+      setCompareResult(result)
+      setRequirementReviews({ A: {}, B: {} })
+      setSubmittedJdTextB(jdTextBAtSubmit)
+      setSubmittedJdTextA(jdTextAAtSubmit)
+
+      setSubmittedBringSource(prev => ({ ...prev, A: submittedBringSourceA, B: submittedBringSourceB }))
+    } catch {
+      setError("对比请求失败，请稍后重试")
+      setCompareResult([])
+    } finally {
+      setLoading(false)
+    }
+
+  }
 
   async function handleAnalyzeJD() {
     const userSkills = skills
@@ -352,35 +402,24 @@ function App() {
     setError("")
 
     try {
-      const response = await fetch(`${API_BASE_URL}/analyze-jd`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
+      const res = await postJson(
+        `/analyze-jd`,
+        {
           user_skills: userSkills,
           jd: jd,
-          position: position
-        })
-      })
+          position: position,
+        },
+        "JD分析请求失败，请稍后重试"
+      )
 
-      if (!response.ok) {
-        const errorData = await response.json()
-        const message = errorData.detail
-        if (typeof message === "string" && message.trim() !== "")
-          setError(message)
-        else
-          setError("JD分析请求失败，请稍后重试")
+      if (!res.ok) {
+        setError(res.message)
+        setHasAnalyzed(false)
         return
       }
 
-      const responseData = await response.json()
-
       setHasAnalyzed(true)
-      setResult({
-        ...responseData.data,
-        submittedJD: jd
-      })
+      setResult({ ...res.body.data, submittedJD: jd })
     } catch {
       setError("JD分析请求失败，请稍后重试")
       setHasAnalyzed(false)
@@ -389,12 +428,12 @@ function App() {
     }
   }
 
-  async function handleLoadHistory() {
+    async function handleLoadHistory() {
     setHistoryError("")
     setHistoryLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/history`)
+      const response = await fetch(`${API_BASE_URL}/history`)   // 注意：没写 method = GET
 
       if (!response.ok) {
         throw new Error(`HTTP${response.status}`)
@@ -413,6 +452,7 @@ function App() {
     }
   }
 
+
   async function handleExtractJD() {
     if (jd.trim() === "") {
       setError("请填写岗位描述")
@@ -424,31 +464,27 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/extract-jd`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jd })
-      })
-      const responseData = await response.json()
+      const res = await postJson(
+        `/extract-jd`,
+        { jd },
+        "技能提取请求失败，请稍后重试"
+      )
 
-      if (!response.ok) {
-        const detail = responseData.detail
-        setError(typeof detail === "string" && detail.trim() !== ""
-          ? detail
-          : "技能提取失败，请稍后重试")
+      if (!res.ok) {
+        setError(res.message)
         return
       }
 
-      const extractedSkills = responseData.data.required_skills
+      const extractedSkills = res.body.data.required_skills
 
       if (extractedSkills.length === 0) {
-          setError("未提取到技能，已保留原有岗位要求")
-          return
+        setError("未提取到技能，已保留原有岗位要求")
+        return
       }
 
       setOriginalExtractedSkills(extractedSkills)
       setRequiredSkills(extractedSkills.join(","))
-      setJdSource({ jd: normalizeJd(jd), skills: extractedSkills.join(",") })  //jd 管"过期判定"，skills 管"修改判定"。缺一个，对应那半边的保护就没了
+      setJdSource({ jd: normalizeJd(jd), skills: extractedSkills.join(",") })
     } catch {
       setError("技能提取请求失败，请稍后重试")
     } finally {
@@ -570,27 +606,18 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/extract-jd-sections`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jd })
-      })
+      const res = await postJson(
+        `/extract-jd-sections`,
+        { jd },
+        "技能提取请求失败，请稍后重试"
+      )
 
-      const responseData = await response.json()
-
-      if (!response.ok) {
-        const detail = responseData.detail
-        setError(typeof detail === "string" && detail.trim() !== ""
-          ? detail
-          : "技能提取失败，请稍后重试")
+      if (!res.ok) {
+        setError(res.message)
         return
       }
 
-      const jdSections = {
-        ...responseData.data
-      }
-
-      setJdSections(jdSections)
+      setJdSections(res.body.data)
     } catch {
       setError("技能提取请求失败，请稍后重试")
     } finally {
@@ -1164,7 +1191,6 @@ function App() {
             <div className="compare-results-grid">
               {compareResult.map((item, index) => {
                   const side = index === 0 ? "A" : "B"
-                  const confirmedForSide = missingSkills[side]
                 return (
                   <article className="compare-result-card" key={index}>
                   <h4>岗位 {item.position}</h4>
@@ -1176,8 +1202,14 @@ function App() {
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
                   <ul>
                     {item.matched.map((skill) => {
-                      const key = `asa.profile.evidence.${skill.toLowerCase()}`
-                      const text = localStorage.getItem(key)
+                      const evidenceSkills = item.matched_options?.[skill] ?? [skill]
+                      let text = null
+                      for (const evidenceSkill of evidenceSkills) {
+                        text = localStorage.getItem(`asa.profile.evidence.${evidenceSkill.toLowerCase()}`)
+                        if (text !== null) {
+                          break
+                        }
+                      }
                       const record = text === null ? null : JSON.parse(text)
 
                       return (
@@ -1198,25 +1230,31 @@ function App() {
                   <p className="compare-result-missing">
                     <span>缺失技能</span>
                     <strong>{item.missing.length === 0 ? "无" : item.missing.map((skill) => 
-                      {const status = confirmedForSide.includes(skill) 
-                        ? "已确认缺失" 
-                        : "待确认"
+                      {const status = requirementReviews[side]?.[skill] ?? "待确认"
                         return <span key={skill}>
                           {skill}({status})
                           {status === "待确认" && (
                             <button
                             type = "button"
-                            onClick = {() => handleConfirmMissing(side, skill)}
+                            onClick = {() => handleRequirementReview(side, skill, "已确认缺失")}
                           >
                             确认缺失
                           </button>
                           )}
-                          {status === "已确认缺失" && (
+                          {status !== "待确认" && (
                             <button
                             type = "button"
-                            onClick = {() => handleUndoConfirmMissing(side, skill)}
+                            onClick = {() => handleRequirementReview(side, skill, "待确认")}
                           >
                             撤回确认
+                          </button>
+                          )}
+                          {status === "待确认" && (
+                          <button
+                          type = "button"
+                          onClick = {() => handleRequirementReview(side, skill, "部分覆盖")}
+                          >
+                          标记部分覆盖
                           </button>
                           )}
                           </span>
