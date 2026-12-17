@@ -108,6 +108,10 @@
   gap: 8px;
 }
 
+.action-group-end {
+  justify-content: flex-end;
+}
+
 .form-actions {
   margin: 0 0 18px calc(var(--label-width) + var(--form-gap));
 }
@@ -128,6 +132,20 @@
 .container button:hover:not(:disabled) {
   border-color: #87b39e;
   background: #c9e5d6;
+}
+
+.container .button-outline {
+  background: transparent;
+}
+
+.container .button-text {
+  border-color: transparent;
+  background: transparent;
+}
+
+.container .button-text:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-soft);
 }
 
 .container .analyze-button {
@@ -246,6 +264,47 @@
   display: none;
 }
 
+#compare-view {
+  --compare-gap: clamp(14px, 2.5vw, 24px);
+}
+
+.compare-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--compare-gap);
+}
+
+.compare-form-card {
+  min-width: 0;
+  padding: var(--compare-gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.compare-form-card > .input-row:last-child {
+  margin-bottom: 0;
+}
+
+.compare-form-card > .input-row > :is(.requirement-source, button) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.compare-actions {
+  margin-top: var(--compare-gap);
+}
+
+@media (min-width: 900px) {
+  .container:has(> #compare-view:not([hidden])) {
+    width: min(100%, 1180px);
+  }
+
+  .compare-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .compare-results {
   margin-top: 16px;
   padding: clamp(18px, 4vw, 28px);
@@ -315,6 +374,14 @@
   margin-top: 26px;
   padding-top: 20px;
   border-top: 1px solid var(--line);
+}
+
+.history-header {
+  justify-content: space-between; /* 保持标题和操作按钮的间距 */
+}
+
+.history-header h2 {
+  margin: 0;         /* 移除标题的默认外边距 */
 }
 
 .history-section > div:not(.action-group) {

@@ -205,7 +205,83 @@ function App() {
       return null
     }
   })
+  const [savedJobs, setSavedJobs]= useState(() => {
+    try {
+      return readSavedJobs()
+    } catch {
+      return []
+    }
+  })
+  const [jobSource, setJobSource] = useState("")
+  const [submittedCompareInput, setSubmittedCompareInput] = useState(null)
+  const [compareJobSources, setCompareJobSources] = useState({A: null, B: null})
+  const [compareProfileVersion, setCompareProfileVersion] = useState("")
+  const [savedCompareSnapshot, setSavedCompareSnapshot] = useState(() => {
+    try {
+      return readSavedCompareSnapshot()
+    } catch {
+      return null
+    }
+  })
 
+  function readSavedJobs(){
+    const savedText = localStorage.getItem("asa.saved-jobs")
+
+      let existingJobs
+
+      if (savedText === null){
+        existingJobs = []
+      } else {
+        existingJobs = JSON.parse(savedText)
+      }
+      return existingJobs
+  }
+  function formatConfirmedGaps(reviews){
+  return Object.keys(reviews).filter((skill) =>
+	  reviews[skill] === "已确认缺失"
+    ).join("、") || "无"
+  }
+  function readSavedCompareSnapshot(){
+    const savedText = localStorage.getItem("asa.compare-snapshot")
+
+    if (savedText === null){
+      return null
+    }
+    return JSON.parse(savedText)
+  }
+  function handleSaveJob() {
+
+    if (
+      position.trim() === "" ||
+      jd.trim() === "" ||
+      requiredSkills.trim() === "" ||
+      jobSource.trim() === ""
+    ) {
+      setError("请填写岗位名称、JD 原文、岗位要求和招聘来源")
+      return
+    }
+
+    try{
+      const existingJobs = readSavedJobs()
+
+      const newJob = {
+        id: crypto.randomUUID(),
+        position: position,
+        jd: jd,
+        source: jobSource,
+        requiredSkills: requiredSkills,
+      }
+
+      const nextJobs = [...existingJobs, newJob]
+      const savedValue = JSON.stringify(nextJobs)
+      localStorage.setItem("asa.saved-jobs", savedValue)
+
+      setSavedJobs(nextJobs)
+      setError("")
+      }catch{
+        setError("保存岗位卡失败，请重试")
+      }
+    }
   function handleViewChange(view) {
     if (view === activeView) return
 
@@ -225,6 +301,7 @@ function App() {
     setRequiredSkillsA(requiredSkills)
     setJdTextA(jd)
     setJdSourceA(jdSource)
+    setCompareJobSources(prev => ({...prev, A: jobSource}))
 
     setBringSource(prev => ({...prev, A: requirement.kind === "current" ? "jd" : "manual"}))
 
@@ -236,6 +313,7 @@ function App() {
     setRequiredSkillsB(requiredSkills)
     setJdTextB(jd)
     setJdSourceB(jdSource)
+    setCompareJobSources(prev => ({...prev, B: jobSource}))
 
     setBringSource(prev => ({...prev, B: requirement.kind === "current" ? "jd" : "manual"}))
     handleViewChange("compare")
@@ -308,6 +386,8 @@ function App() {
 
     const jdTextBAtSubmit = jdTextB
     const jdTextAAtSubmit = jdTextA
+    const jobSourceAtSubmit = {...compareJobSources}
+    const profileAtSubmit = archive?.[compareProfileVersion] ?? null
 
     const submittedBringSourceA = bringSource.A
     const submittedBringSourceB = bringSource.B
@@ -365,6 +445,14 @@ function App() {
 
       const result = [...res.body.data]
       setCompareResult(result)
+
+      setSubmittedCompareInput({
+        request: data,
+        jobSources: jobSourceAtSubmit,
+        profileVersion: compareProfileVersion,
+        profile: profileAtSubmit,
+      })
+
       setRequirementReviews({ A: {}, B: {} })
       setSubmittedJdTextB(jdTextBAtSubmit)
       setSubmittedJdTextA(jdTextAAtSubmit)
@@ -378,6 +466,33 @@ function App() {
     }
 
   }
+   function handleSaveCompareSnapshot(){
+    if (submittedCompareInput === null || compareResult.length === 0) {
+      setError("请先完成一次岗位比较")
+      return
+    }
+    try{
+      const snapshot = {
+      id: crypto.randomUUID(),
+      input: submittedCompareInput,
+      jdTexts: {
+        A: submittedJdTextA,
+        B: submittedJdTextB,
+      },
+      result: compareResult,
+      requirementReviews: requirementReviews,
+    }
+      const snapshotText = JSON.stringify(snapshot)
+      localStorage.setItem("asa.compare-snapshot", snapshotText)
+      setSavedCompareSnapshot(snapshot)
+      setError("")
+
+    }catch {
+      setError("保存对比快照失败，请稍后重试")
+      return
+    }
+  }
+
 
   async function handleAnalyzeJD() {
     const userSkills = skills
@@ -674,7 +789,7 @@ function App() {
           <div className="action-group">
             <button 
               type="button"
-              className="skills-action-button"
+              className="skills-action-button button-outline"
               onClick={() => handleSaveSkillProfile()}
               disabled={loading}
             >
@@ -682,7 +797,7 @@ function App() {
             </button>
             <button 
               type="button"
-              className="skills-action-button"
+              className="skills-action-button button-outline"
               onClick={() => handleLoadSkillProfile()}
               disabled={loading}
             >
@@ -724,11 +839,27 @@ function App() {
             disabled={loading}
           />
         </div>
-
-        <div className="form-actions">
+        <div className="input-row">
+            <label htmlFor="job-source">招聘来源</label>
+            <input
+              id="job-source"
+              value={jobSource}
+              onChange={(event) => setJobSource(event.target.value)}
+              disabled={loading}
+          />
+        </div>
+        <div className="form-actions action-group action-group-end">
           <button
             type="button"
-            className="skills-action-button"
+            className="skills-action-button button-outline"
+            onClick={handleExtractJD}
+            disabled={loading}
+          >
+            先提取技能
+          </button>
+          <button
+            type="button"
+            className="skills-action-button button-outline"
             onClick={handlePreviewJDSections}
             disabled={loading}
           >
@@ -833,22 +964,32 @@ function App() {
             disabled={loading}
           />
         </div>
-        <button
-          type = "button"
-          className = "skills-action-button"
-          onClick={() => handleBringToA()}
-          disabled={loading || requirement.kind === "stale"}
+        <div className="form-actions action-group action-group-end">
+          <button
+            type="button"
+            className="skills-action-button button-text"
+            onClick={() => handleSaveJob()}
+            disabled={loading || requirement.kind === "stale"}
+          >
+            保存岗位卡
+          </button>
+          <button
+            type="button"
+            className="skills-action-button button-text"
+            onClick={() => handleBringToA()}
+            disabled={loading || requirement.kind === "stale"}
           >
             带入岗位A
-        </button>
-        <button 
-          type = "button"
-          className = "skills-action-button"
-          onClick={() => handleBringToB()}
-          disabled={loading || requirement.kind === "stale"}
+          </button>
+          <button
+            type="button"
+            className="skills-action-button button-text"
+            onClick={() => handleBringToB()}
+            disabled={loading || requirement.kind === "stale"}
           >
             带入岗位B
-        </button>
+          </button>
+        </div>
 
         {originalExtractedSkills !== null && (
           <div className="extraction-preview">
@@ -884,9 +1025,9 @@ function App() {
           </div>
         )}
 
-        <div className="form-actions action-group">
+        <div className="form-actions action-group action-group-end">
           <button
-            className="analyze-button"
+            className="button-outline"
             onClick={() => handleAnalyze()}
             disabled={loading || requirement.kind === "stale"}
           >
@@ -894,20 +1035,11 @@ function App() {
           </button>
 
           <button
-            className="skills-action-button"
+            className="analyze-button"
             onClick={() => handleAnalyzeJD()}
             disabled={loading}
           >
             {loading ? "分析中.." : "从JD分析"}
-          </button>
-
-          <button
-            type="button"
-            className="skills-action-button"
-            onClick={handleExtractJD}
-            disabled={loading}
-          >
-            先提取技能
           </button>
         </div>
 
@@ -930,26 +1062,28 @@ function App() {
         {hasAnalyzed && <AnalysisResult result={result} />}
 
         <section className="history-section">
-          <h2>历史记录</h2>
+          <header className="history-header action-group">
+            <h2>历史记录</h2>
 
-          <div className="action-group">
-            <button
-              className="history-button"
-              onClick={() => handleLoadHistory()}
-              disabled={historyLoading}
-            >
-              {historyLoading ? "加载中..." : "加载历史"}
-            </button>
-
-            {hasLoadedHistory && (
+            <div className="action-group">
               <button
-                className="history-button"
-                onClick={() => setShowHistory(!showHistory)}
+                className="history-button button-outline"
+                onClick={() => handleLoadHistory()}
+                disabled={historyLoading}
               >
-                {showHistory ? "收起历史" : "展开历史"}
+                {historyLoading ? "加载中..." : "加载历史"}
               </button>
-            )}
-          </div>
+
+              {hasLoadedHistory && (
+                <button
+                  className="history-button button-text"
+                  onClick={() => setShowHistory(!showHistory)}
+                >
+                  {showHistory ? "收起历史" : "展开历史"}
+                </button>
+              )}
+            </div>
+          </header>
 
           <p className="error-message">{historyError}</p>
 
@@ -979,6 +1113,15 @@ function App() {
             </div>
           )}
         </section>
+        {savedJobs.map((job) => (
+          <details key={job.id}>
+            <summary>{job.position}</summary>
+            <p>岗位 ID：{job.id}</p>
+            <p>招聘来源：{job.source}</p>
+            <p>岗位要求：{job.requiredSkills}</p>
+            <p style={{ whiteSpace: "pre-wrap" }}>{job.jd}</p>
+          </details>
+        ))}
       </section>
       <section id = "profile-view" hidden = {activeView !== "profile"}>
       <div className = "input-row">
@@ -1093,101 +1236,137 @@ function App() {
       </section>
       <section id="compare-view" aria-labelledby="compare-view-title" hidden={activeView !== "compare"}>
         <h2 id="compare-view-title">双岗位比较</h2>
+        <div className = "input-row">
+          <label htmlFor = "compare-profile-version">个人档案版本</label>
+          <select
+            id = "compare-profile-version"
+            value = {compareProfileVersion}
+            onChange = {(event) => setCompareProfileVersion(event.target.value)}
+          >
+            <option value = "">请选择档案版本</option>
+            {archive?.current && <option value = "current">当前档案</option>}
+            {archive?.previous && <option value = "previous">上一份档案</option>}
+          </select>
+        </div>
+        <div className="compare-form-grid">
+          <div className="compare-form-card">
+            <div className = "input-row">
+              <label htmlFor = "compare-position-a">A 岗位名</label>
+              <input
+                id = "compare-position-a"
+                value = {positionA}
+                onChange = {(event) => setPositionA(event.target.value)}
+              />
+            </div>
+            <div className = "input-row">
+              <label htmlFor = "requiredSkillsA">A 岗位要求</label>
+              <input
+                id = "requiredSkillsA"
+                value = {requiredSkillsA}
+                onChange = {(event) => setRequiredSkillsA(event.target.value)}
+              />
+            </div>
+            <div className = "input-row">
+              <label htmlFor = "jdTextA">A 岗位 JD 原文(可选)</label>
+              <textarea
+                id = "jdTextA"
+                value = {jdTextA}
+                onChange = {(event) => {
+                  setJdTextA(event.target.value)
+                  setCompareJobSources(previous => ({ ...previous, A: null }))
+                }
+              }
+              />
+              {requirementA.kind === "stale" && (
+                <>
+                  <p className="requirement-source">
+                    A 岗位的要求来自上一份 JD，与当前描述不一致。
+                  </p>
+                  <button
+                    type="button"
+                    className="skills-action-button"
+                    onClick={() => {
+                      setJdSourceA(null)
+                      setBringSource(prev => ({ ...prev, A: "manual" }))
+                    }}
+                    disabled={loading}
+                  >
+                    保留这份要求（作为手工要求）
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="compare-form-card">
+            <div className = "input-row">
+              <label htmlFor = "compare-position-b">B 岗位名</label>
+              <input
+                id = "compare-position-b"
+                value = {positionB}
+                onChange = {(event) => setPositionB(event.target.value)}
+              />
+            </div>
+            <div className = "input-row">
+              <label htmlFor = "requiredSkillsB">B 岗位要求</label>
+              <input
+                id = "requiredSkillsB"
+                value = {requiredSkillsB}
+                onChange = {(event) => setRequiredSkillsB(event.target.value)}
+              />
+            </div>
+            <div className = "input-row">
+              <label htmlFor = "jdTextB">B 岗位 JD 原文(可选)</label>
+              <textarea
+                id = "jdTextB"
+                value = {jdTextB}
+                onChange = {(event) => {
+                  setJdTextB(event.target.value)
+                  setCompareJobSources(previous => ({ ...previous, B: null }))
+                }
+              }
+              />
+              {requirementB.kind === "stale" && (
+                <>
+                  <p className = "requirement-source">
+                    B 岗位的要求来自上一份 JD，与当前描述不一致。
+                  </p>
+                  <button
+                    type="button"
+                    className="skills-action-button"
+                    onClick={() => {
+                      setJdSourceB(null)
+                      setBringSource(prev => ({ ...prev, B: "manual" }))
+                    }}
+                    disabled={loading}
+                  >
+                    保留这份要求（作为手工要求）
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
 
-        <div className = "input-row">
-          <label htmlFor = "compare-position-a">A 岗位名</label>
-          <input
-            id = "compare-position-a"
-            value = {positionA}
-            onChange = {(event) => setPositionA(event.target.value)}
-            />
+        <div className="compare-actions action-group action-group-end">
+          <button
+            className="compare-button analyze-button"
+            onClick={() => handleCompare()}
+            disabled={loading}
+          >
+            对比岗位
+          </button>
         </div>
-        <div className = "input-row">
-          <label htmlFor = "requiredSkillsA">A 岗位要求</label>
-          <input
-            id = "requiredSkillsA"
-            value = {requiredSkillsA}
-            onChange = {(event) => setRequiredSkillsA(event.target.value)}
-            />
-        </div>
-        <div className = "input-row">
-          <label htmlFor = "jdTextA">A 岗位 JD 原文(可选)</label>
-          <textarea
-            id = "jdTextA"
-            value = {jdTextA}
-            onChange = {(event) => setJdTextA(event.target.value)}
-          />
-        {requirementA.kind === "stale" && (
-          <>
-            <p className="requirement-source">
-              A 岗位的要求来自上一份 JD，与当前描述不一致。
-            </p>
-            <button
-              type="button"
-              className="skills-action-button"
-              onClick={() => {
-                setJdSourceA(null)
-                setBringSource(prev => ({ ...prev, A: "manual" }))
-              }}
-              disabled={loading}
-            >
-              保留这份要求（作为手工要求）
-            </button>
-          </>
-        )}
-        </div>
-        <div className = "input-row">
-          <label htmlFor = "compare-position-b">B 岗位名</label>
-          <input
-            id = "compare-position-b"
-            value = {positionB}
-            onChange = {(event) => setPositionB(event.target.value)}
-            />
-        </div>
-        <div className = "input-row">
-          <label htmlFor = "requiredSkillsB">B 岗位要求</label>
-          <input
-            id = "requiredSkillsB"
-            value = {requiredSkillsB}
-            onChange = {(event) => setRequiredSkillsB(event.target.value)}
-            />
-        </div>
-        <div className = "input-row">
-        <label htmlFor = "jdTextB">B 岗位 JD 原文(可选)</label>
-        <textarea
-          id = "jdTextB"
-          value = {jdTextB}
-          onChange = {(event) => setJdTextB(event.target.value)}
-        />
-        {requirementB.kind === "stale" && (
-          <>
-            <p className = "requirement-source">
-              B 岗位的要求来自上一份 JD，与当前描述不一致。
-            </p>
-            <button
-              type="button"
-              className="skills-action-button"
-              onClick={() => {
-                setJdSourceB(null)
-                setBringSource(prev => ({ ...prev, B: "manual" }))
-              }}
-              disabled={loading}
-            >
-              保留这份要求（作为手工要求）
-            </button>
-          </>
-        )}
-        </div>
-        <button 
-          className="compare-button"
-          onClick={() => handleCompare()}
-          disabled={loading}
-        >
-          对比岗位
-        </button>
         {compareResult.length > 0 && (
           <section className="compare-results" aria-labelledby="compare-results-title">
             <h3 id="compare-results-title">双岗位比较结果</h3>
+            <button
+            type = "button"
+            className = "compare-button save-button"
+            onClick = {() => handleSaveCompareSnapshot()}
+            disabled = {loading}
+            >
+              保存对比快照
+            </button>
             <div className="compare-results-grid">
               {compareResult.map((item, index) => {
                   const side = index === 0 ? "A" : "B"
@@ -1291,6 +1470,22 @@ function App() {
               })}
             </div>
           </section>
+        )}
+        {savedCompareSnapshot && (
+          <details>
+            <summary>上次保存的比较快照</summary>
+            <p>快照ID: {savedCompareSnapshot.id}</p>
+            <p>A岗原文: {savedCompareSnapshot.jdTexts.A}</p>
+            <p>B岗原文: {savedCompareSnapshot.jdTexts.B}</p>
+            <p>A岗来源: {savedCompareSnapshot.input.jobSources.A}</p>
+            <p>B岗来源: {savedCompareSnapshot.input.jobSources.B}</p>
+            <p>A 岗实际输入：{savedCompareSnapshot.input.request.positions[0].required_skills.join("、")}</p>
+            <p>B 岗实际输入：{savedCompareSnapshot.input.request.positions[1].required_skills.join("、")}</p>
+            <p>档案版本: {savedCompareSnapshot.input.profileVersion}</p>
+            <p>档案来源: {savedCompareSnapshot.input.profile?.source}</p>
+            <p>A岗确认缺口: {formatConfirmedGaps(savedCompareSnapshot.requirementReviews.A)}</p>
+            <p>B岗确认缺口: {formatConfirmedGaps(savedCompareSnapshot.requirementReviews.B)}</p>
+          </details>
         )}
       </section>
     </div>
