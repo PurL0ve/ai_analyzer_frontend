@@ -192,6 +192,7 @@ function App() {
   const [jdSource, setJdSource] = useState(null)
   const [profile, setProfile] = useState("")
   const [previewBrowse,setPreViewBrowse] = useState(null)
+  const [archiveEdit, setArchiveEdit] = useState(null)
   const [profileItem, setProfileItem] = useState("")
   const [profileSource, setProfileSource] = useState("")
   const [archive, setArchive] = useState(() => {
@@ -234,20 +235,103 @@ function App() {
       } else {
         existingJobs = JSON.parse(savedText)
       }
-      return existingJobs
+      if (!Array.isArray(existingJobs)){
+        return []
+      }
+
+      return existingJobs.filter(job =>
+        typeof job?.id === "string" &&
+        typeof job.position === "string" &&
+        typeof job.source === "string" &&
+        typeof job.requiredSkills === "string" &&
+        typeof job.jd === "string"
+      )
+
   }
   function formatConfirmedGaps(reviews){
   return Object.keys(reviews).filter((skill) =>
 	  reviews[skill] === "已确认缺失"
     ).join("、") || "无"
   }
-  function readSavedCompareSnapshot(){
+  function readSavedCompareSnapshot() {
     const savedText = localStorage.getItem("asa.compare-snapshot")
+    if (savedText === null) return null
 
-    if (savedText === null){
-      return null
+    const snapshot = JSON.parse(savedText)
+    if (typeof snapshot?.id !== "string") return null
+
+    const jdA = snapshot.jdTexts?.A
+    const jdB = snapshot.jdTexts?.B
+
+    const sourceA = snapshot.input?.jobSources?.A
+    const sourceB = snapshot.input?.jobSources?.B
+
+    const positions = snapshot.input?.request?.positions
+    const requiredA = positions?.[0]?.required_skills
+    const requiredB = positions?.[1]?.required_skills
+
+    const safeRequiredA = Array.isArray(requiredA)
+      ? requiredA.filter(skill => typeof skill === "string")
+      : []
+    const safeRequiredB = Array.isArray(requiredB)
+      ? requiredB.filter(skill => typeof skill === "string")
+      : []
+
+    const result = Array.isArray(snapshot.result)
+      ? snapshot.result.slice(0, 2).map(item => {
+          if (typeof item?.position !== "string") return null
+
+          return {
+            ...item,
+            rate: Number.isFinite(item.rate) ? item.rate : null,
+            matched: Array.isArray(item.matched)
+              ? item.matched.filter(skill => typeof skill === "string")
+              : [],
+          }
+        })
+      : []
+
+    const normalizeReviews = reviews =>
+      reviews !== null && typeof reviews === "object" && !Array.isArray(reviews)
+        ? reviews
+        : {}
+
+    const savedProfileVersion = snapshot.input?.profileVersion
+    const savedProfile = snapshot.input?.profile
+
+    return {
+      ...snapshot,
+      result,
+      jdTexts: {
+        A: typeof jdA === "string" ? jdA : "",
+        B: typeof jdB === "string" ? jdB : "",
+      },
+      input: {
+        ...snapshot.input,
+         profileVersion: typeof savedProfileVersion === "string" ? savedProfileVersion : "",
+            profile: savedProfile && typeof savedProfile === "object" && !Array.isArray(savedProfile)
+            ? {
+            ...savedProfile,
+            source: typeof savedProfile.source === "string" ? savedProfile.source : "",
+            }
+        : null,
+        jobSources: {
+          A: typeof sourceA === "string" ? sourceA : "",
+          B: typeof sourceB === "string" ? sourceB : "",
+        },
+        request: {
+          ...snapshot.input?.request,
+          positions: [
+            { ...positions?.[0], required_skills: safeRequiredA },
+            { ...positions?.[1], required_skills: safeRequiredB },
+          ],
+        },
+      },
+      requirementReviews: {
+        A: normalizeReviews(snapshot.requirementReviews?.A),
+        B: normalizeReviews(snapshot.requirementReviews?.B),
+      },
     }
-    return JSON.parse(savedText)
   }
   function handleSaveJob() {
 
@@ -407,10 +491,15 @@ function App() {
       return
     }
 
-    const user_skills = skills
+    const manualSkills = skills
     .split(",")
     .map(skill => skill.trim())
     .filter(skill => skill !== "")
+
+    const archivedSkills = profileAtSubmit?.skills
+    const user_skills = Array.isArray(archivedSkills)
+      ? archivedSkills
+      : manualSkills
 
     if (user_skills.length === 0) {
       setError("请填写我的技能")
@@ -632,6 +721,7 @@ function App() {
     setHasAnalyzed(false)
 
     setJd("")
+    setJobSource("")
     setJdSections(null)
     setOriginalExtractedSkills(null)
     setJdSource(null)
@@ -816,6 +906,7 @@ function App() {
             value={position}
             onChange={(event) => {
               setPosition(event.target.value)
+              setJobSource("")
               setHasAnalyzed(false)
             }}
             disabled={loading}
@@ -832,6 +923,7 @@ function App() {
             value={jd}
             onChange={(event) => {
               setJd(event.target.value)
+              setJobSource("")
               setOriginalExtractedSkills(null)
               setHasAnalyzed(false)
               setJdSections(null)
@@ -1160,7 +1252,58 @@ function App() {
       <button 
         type = "button"
         className = "skills-action-button"
-        onClick={() => setPreViewBrowse({ excerpt: profile, item: profileItem, source: profileSource })}
+        onClick={() => {
+          setError("")
+          const savedArchive = archiveEdit?.record
+
+          if (archiveEdit?.skillInput === skills && Array.isArray(savedArchive?.skills)) {
+            setPreViewBrowse({
+              ...savedArchive,
+              excerpt: profile,
+              item: profileItem,
+              source: profileSource,
+            })
+            return
+          }
+
+          const archivedSkills = skills
+          .split(",")
+          .map(skill => skill.trim())
+          .filter(skill => skill !== "")
+
+          const evidence = Object.create(null)
+
+          for (const skill of archivedSkills) {
+            const key = skill.toLowerCase()
+
+
+          try {
+            const text =localStorage.getItem(`asa.profile.evidence.${key}`)
+            if (text === null)
+              continue
+
+            const record = JSON.parse(text)
+
+            if (typeof record?.summary === "string"
+              && record.summary.trim()
+            ) {
+              evidence[key] = {
+                summary: record.summary,
+                source: typeof record.source === "string" ? record.source : "",
+              }
+            }
+          } catch {
+            continue
+          }
+        }
+            setPreViewBrowse({
+              excerpt: profile,
+              item: profileItem,
+              source: profileSource,
+              skills: archivedSkills,
+              evidence,
+            })
+      }}
         disabled = {loading || profile.trim() === ""}
       >
         简历短摘预览
@@ -1179,9 +1322,18 @@ function App() {
               className="skills-action-button"
               disabled={loading || profile.trim() === ""}
               onClick={() => {
+                if (profile !== previewBrowse?.excerpt
+                  || profileItem !== previewBrowse?.item
+                  || profileSource !== previewBrowse?.source
+                ){
+                  setError("内容已修改，请重新预览")
+                  return
+                }
+                setError("")
+
                 const archiveRecord = archive?.current ?? null
                 
-                if (archiveRecord?.excerpt === previewBrowse?.excerpt && archiveRecord?.item === previewBrowse?.item && archiveRecord?.source === previewBrowse?.source) {
+                if (archiveRecord?.excerpt === previewBrowse?.excerpt && archiveRecord?.item === previewBrowse?.item && archiveRecord?.source === previewBrowse?.source && JSON.stringify(archiveRecord?.skills) === JSON.stringify(previewBrowse.skills) && JSON.stringify(archiveRecord?.evidence) === JSON.stringify(previewBrowse.evidence)) {
                   return
                 }
 
@@ -1195,6 +1347,9 @@ function App() {
                   JSON.stringify(record)
                 )
                 setArchive(record)
+                if (archiveEdit) {
+                  setArchiveEdit({ record: previewBrowse, skillInput: skills })
+                }
               }}
             >
               确认入档
@@ -1217,6 +1372,7 @@ function App() {
             setProfile(archive.current.excerpt)
             setProfileItem(archive.current.item)
             setProfileSource(archive.current.source)
+            setArchiveEdit({ record: archive.current, skillInput: skills })
             setPreViewBrowse(null)
           }}
         >
@@ -1255,7 +1411,10 @@ function App() {
               <input
                 id = "compare-position-a"
                 value = {positionA}
-                onChange = {(event) => setPositionA(event.target.value)}
+                onChange = {(event) => {
+                  setPositionA(event.target.value)
+                  setCompareJobSources(previous => ({ ...previous, A: null }))
+                }}
               />
             </div>
             <div className = "input-row">
@@ -1303,7 +1462,10 @@ function App() {
               <input
                 id = "compare-position-b"
                 value = {positionB}
-                onChange = {(event) => setPositionB(event.target.value)}
+                onChange = {(event) => {
+                  setPositionB(event.target.value)
+                  setCompareJobSources(previous => ({ ...previous, B: null }))
+                }}
               />
             </div>
             <div className = "input-row">
@@ -1382,14 +1544,32 @@ function App() {
                   <ul>
                     {item.matched.map((skill) => {
                       const evidenceSkills = item.matched_options?.[skill] ?? [skill]
-                      let text = null
+                      const submittedProfile = submittedCompareInput?.profile
+                      let record = null
+
                       for (const evidenceSkill of evidenceSkills) {
-                        text = localStorage.getItem(`asa.profile.evidence.${evidenceSkill.toLowerCase()}`)
-                        if (text !== null) {
+                        const key = evidenceSkill.toLowerCase()
+                        let candidate
+
+                        if (Array.isArray(submittedProfile?.skills)) {
+                          candidate = submittedProfile.evidence?.[key]
+                        } else {
+                          try {
+                            const text = localStorage.getItem(`asa.profile.evidence.${key}`)
+                            candidate = text === null ? null : JSON.parse(text)
+                          } catch {
+                            continue
+                          }
+                        }
+
+                        if (typeof candidate?.summary === "string" && candidate.summary.trim()) {
+                          record = {
+                            summary: candidate.summary,
+                            source: typeof candidate.source === "string" ? candidate.source : "",
+                          }
                           break
                         }
                       }
-                      const record = text === null ? null : JSON.parse(text)
 
                       return (
                         <li key={skill}>
@@ -1474,6 +1654,16 @@ function App() {
         {savedCompareSnapshot && (
           <details>
             <summary>上次保存的比较快照</summary>
+            {Array.isArray(savedCompareSnapshot.result) &&
+            savedCompareSnapshot.result.map((item, index) => item && (
+              <div key={index}>
+                <p>
+                  {index === 0 ? "A" : "B"} 岗 {item.position} ·
+                  匹配率 {item.rate === null ? "未记录" : `${(item.rate * 100).toFixed(1)}%`}
+                </p>
+                <p>匹配技能：{item.matched.join("、") || "无"}</p>
+              </div>
+            ))}
             <p>快照ID: {savedCompareSnapshot.id}</p>
             <p>A岗原文: {savedCompareSnapshot.jdTexts.A}</p>
             <p>B岗原文: {savedCompareSnapshot.jdTexts.B}</p>
