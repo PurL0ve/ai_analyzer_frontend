@@ -175,6 +175,12 @@ function App() {
   const [originalExtractedSkills, setOriginalExtractedSkills] = useState(null)
   const [jdSections, setJdSections] = useState(null)
   const [positionA, setPositionA] = useState("")
+  const [educationA, setEducationA] = useState("")
+  const [educationB, setEducationB] = useState("")
+  const [majorA, setMajorA] = useState("")
+  const [majorB, setMajorB] = useState("")
+  const [graduationTimeA, setGraduationTimeA] = useState("")
+  const [graduationTimeB, setGraduationTimeB] = useState("")
   const [positionB, setPositionB] = useState("")
   const [requiredSkillsA, setRequiredSkillsA] = useState("")
   const [requiredSkillsB, setRequiredSkillsB] = useState("")
@@ -190,6 +196,8 @@ function App() {
   const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
   const [jdSource, setJdSource] = useState(null)
+  const [jobCity, setJobCity] = useState("")
+  const [jobCityFilter, setJobCityFilter] = useState("")
   const [profile, setProfile] = useState("")
   const [previewBrowse,setPreViewBrowse] = useState(null)
   const [archiveEdit, setArchiveEdit] = useState(null)
@@ -213,15 +221,21 @@ function App() {
       return []
     }
   })
+  const cities = savedJobs.filter(job => job.city).map(job => job.city)
+  const uniqueCities = [... new Set(cities)]
+  const visibleJobs =
+  jobCityFilter === ""
+  ? savedJobs
+  : savedJobs.filter(job => job.city === jobCityFilter)
   const [jobSource, setJobSource] = useState("")
   const [submittedCompareInput, setSubmittedCompareInput] = useState(null)
   const [compareJobSources, setCompareJobSources] = useState({A: null, B: null})
   const [compareProfileVersion, setCompareProfileVersion] = useState("")
-  const [savedCompareSnapshot, setSavedCompareSnapshot] = useState(() => {
+  const [savedCompareSnapshots, setSavedCompareSnapshots] = useState(() => {
     try {
-      return readSavedCompareSnapshot()
+      return readSavedCompareSnapshots()
     } catch {
-      return null
+      return []
     }
   })
 
@@ -248,16 +262,20 @@ function App() {
       )
 
   }
-  function formatConfirmedGaps(reviews){
+  function formatConfirmedGaps(reviews, targetStatus = "已确认缺失"){
   return Object.keys(reviews).filter((skill) =>
-	  reviews[skill] === "已确认缺失"
+	  reviews[skill] === targetStatus
     ).join("、") || "无"
   }
-  function readSavedCompareSnapshot() {
-    const savedText = localStorage.getItem("asa.compare-snapshot")
-    if (savedText === null) return null
+  function readSavedCompareSnapshots(){
+    const parsed = JSON.parse(localStorage.getItem("asa.compare-snapshot"))
 
-    const snapshot = JSON.parse(savedText)
+    const snapshots = Array.isArray(parsed) ? parsed : [parsed]
+
+    return snapshots.map(normalizeSnapshot).filter(Boolean)
+
+  }
+  function normalizeSnapshot(snapshot){
     if (typeof snapshot?.id !== "string") return null
 
     const jdA = snapshot.jdTexts?.A
@@ -354,6 +372,7 @@ function App() {
         jd: jd,
         source: jobSource,
         requiredSkills: requiredSkills,
+        city: jobCity.trim(),
       }
 
       const nextJobs = [...existingJobs, newJob]
@@ -384,6 +403,9 @@ function App() {
     setPositionA(position)
     setRequiredSkillsA(requiredSkills)
     setJdTextA(jd)
+    setEducationA("")
+    setMajorA("")
+    setGraduationTimeA("")
     setJdSourceA(jdSource)
     setCompareJobSources(prev => ({...prev, A: jobSource}))
 
@@ -396,6 +418,9 @@ function App() {
     setPositionB(position)
     setRequiredSkillsB(requiredSkills)
     setJdTextB(jd)
+    setEducationB("")
+    setMajorB("")
+    setGraduationTimeB("")
     setJdSourceB(jdSource)
     setCompareJobSources(prev => ({...prev, B: jobSource}))
 
@@ -470,6 +495,12 @@ function App() {
 
     const jdTextBAtSubmit = jdTextB
     const jdTextAAtSubmit = jdTextA
+    const educationAAtSubmit = educationA.trim()
+    const educationBAtSubmit = educationB.trim()
+    const majorAAtSubmit = majorA.trim()
+    const graduationTimeAAtSubmit = graduationTimeA.trim()
+    const majorBAtSubmit = majorB.trim()
+    const graduationTimeBAtSubmit = graduationTimeB.trim()
     const jobSourceAtSubmit = {...compareJobSources}
     const profileAtSubmit = archive?.[compareProfileVersion] ?? null
 
@@ -534,12 +565,15 @@ function App() {
 
       const result = [...res.body.data]
       setCompareResult(result)
-
       setSubmittedCompareInput({
         request: data,
         jobSources: jobSourceAtSubmit,
         profileVersion: compareProfileVersion,
         profile: profileAtSubmit,
+        hardConditions: {
+          A : { education: educationAAtSubmit ,major: majorAAtSubmit, graduationTime: graduationTimeAAtSubmit,},
+          B : { education: educationBAtSubmit ,major: majorBAtSubmit, graduationTime: graduationTimeBAtSubmit},
+        },
       })
 
       setRequirementReviews({ A: {}, B: {} })
@@ -571,9 +605,11 @@ function App() {
       result: compareResult,
       requirementReviews: requirementReviews,
     }
-      const snapshotText = JSON.stringify(snapshot)
+      const oldSnapshots = readSavedCompareSnapshots()
+      const nextSnapshots = [snapshot, ...oldSnapshots]
+      const snapshotText = JSON.stringify(nextSnapshots)
       localStorage.setItem("asa.compare-snapshot", snapshotText)
-      setSavedCompareSnapshot(snapshot)
+      setSavedCompareSnapshots(nextSnapshots)
       setError("")
 
     }catch {
@@ -722,11 +758,25 @@ function App() {
 
     setJd("")
     setJobSource("")
+    setJobCity("")
     setJdSections(null)
     setOriginalExtractedSkills(null)
     setJdSource(null)
   }
+  async function handleLoadSavedJob(job){
+    setPosition(job.position)
+    setJd(job.jd)
+    setRequiredSkills(job.requiredSkills)
+    setJobSource(job.source)
+    setJobCity(job.city || "")
 
+    setHasAnalyzed(false)
+    setJdSections(null)
+    setOriginalExtractedSkills(null)
+    setJdSource(null)
+
+    setError("")
+  }
   async function handleSaveSkillProfile(){
     const skill = skills.trim()
 
@@ -907,6 +957,7 @@ function App() {
             onChange={(event) => {
               setPosition(event.target.value)
               setJobSource("")
+              setJobCity("")
               setHasAnalyzed(false)
             }}
             disabled={loading}
@@ -924,6 +975,7 @@ function App() {
             onChange={(event) => {
               setJd(event.target.value)
               setJobSource("")
+              setJobCity("")
               setOriginalExtractedSkills(null)
               setHasAnalyzed(false)
               setJdSections(null)
@@ -939,6 +991,14 @@ function App() {
               onChange={(event) => setJobSource(event.target.value)}
               disabled={loading}
           />
+            <label htmlFor = "job-city">城市</label>
+            <input
+              id = "job-city"
+              value = {jobCity}
+              onChange = {(event) => setJobCity(event.target.value)}
+              disabled = {loading}
+            />
+
         </div>
         <div className="form-actions action-group action-group-end">
           <button
@@ -1205,15 +1265,43 @@ function App() {
             </div>
           )}
         </section>
-        {savedJobs.map((job) => (
+        <section className="saved-section">
+          <header className="saved-header action-group">
+             <p>已保存岗位</p>
+             <label htmlFor="saved-job-city-filter">城市</label>
+             <select
+             id = "saved-job-city-filter"
+             value = {jobCityFilter}
+             onChange = {(event) => {
+             setJobCityFilter(event.target.value)
+             }}>
+              <option value = "">全部城市</option>
+              {uniqueCities.map(city => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+             </select>
+          </header>
+
+        {visibleJobs.map((job) => (
           <details key={job.id}>
             <summary>{job.position}</summary>
             <p>岗位 ID：{job.id}</p>
             <p>招聘来源：{job.source}</p>
             <p>岗位要求：{job.requiredSkills}</p>
+            <p>城市：{job.city || "未填写"}</p>
             <p style={{ whiteSpace: "pre-wrap" }}>{job.jd}</p>
+
+          <button
+            className = "load-button"
+            type = "button"
+            onClick = {() => handleLoadSavedJob(job)}
+            disabled = {loading}
+            >
+              载入分析
+            </button>
           </details>
         ))}
+        </section>
       </section>
       <section id = "profile-view" hidden = {activeView !== "profile"}>
       <div className = "input-row">
@@ -1433,9 +1521,30 @@ function App() {
                 onChange = {(event) => {
                   setJdTextA(event.target.value)
                   setCompareJobSources(previous => ({ ...previous, A: null }))
+                  setEducationA("")
+                  setMajorA("")
+                  setGraduationTimeA("")
                 }
               }
               />
+               <label htmlFor = "educationA">A 岗位学历要求</label>
+               <input
+                 id = "educationA"
+                 value = {educationA}
+                 onChange = {(event) => setEducationA(event.target.value)}
+                 />
+               <label htmlFor = "majorA">A 岗位专业要求</label>
+               <input
+                 id = "majorA"
+                 value = {majorA}
+                 onChange = {(event) => setMajorA(event.target.value)}
+               />
+               <label htmlFor = "graduationTimeA">毕业时间要求</label>
+               <input
+                 id = "graduationTimeA"
+                 value = {graduationTimeA}
+                 onChange = {(event) => setGraduationTimeA(event.target.value)}
+               />
               {requirementA.kind === "stale" && (
                 <>
                   <p className="requirement-source">
@@ -1484,9 +1593,30 @@ function App() {
                 onChange = {(event) => {
                   setJdTextB(event.target.value)
                   setCompareJobSources(previous => ({ ...previous, B: null }))
+                  setEducationB("")
+                  setMajorB("")
+                  setGraduationTimeB("")
                 }
               }
               />
+               <label htmlFor = "educationB">B 岗位学历要求</label>
+               <input
+                 id = "educationB"
+                 value = {educationB}
+                 onChange = {(event) => setEducationB(event.target.value)}
+                 />
+               <label htmlFor = "majorB">B 岗位专业要求</label>
+               <input
+                 id = "majorB"
+                 value = {majorB}
+                 onChange = {(event) => setMajorB(event.target.value)}
+                 />
+               <label htmlFor = "graduationTimeB">毕业时间要求</label>
+               <input
+                 id = "graduationTimeB"
+                 value = {graduationTimeB}
+                 onChange = {(event) => setGraduationTimeB(event.target.value)}
+                 />
               {requirementB.kind === "stale" && (
                 <>
                   <p className = "requirement-source">
@@ -1541,6 +1671,18 @@ function App() {
                   </p>
                   <p className="compare-result-label">匹配率</p>
                   <p className="compare-result-rate">{(item.rate * 100).toFixed(1)}%</p>
+                  {side === "A" && (
+                     <p>
+                        学历要求: {submittedCompareInput?.hardConditions?.A?.education || "未录入"}
+                     </p>
+                  )}
+                  {side === "B" && (
+                     <p>
+                        学历要求: {submittedCompareInput?.hardConditions?.B?.education || "未录入"}
+                     </p>
+                  )}
+                  <p>专业要求：{submittedCompareInput?.hardConditions?.[side]?.major || "未录入"}</p>
+                  <p>毕业时间要求：{submittedCompareInput?.hardConditions?.[side]?.graduationTime || "未录入"}</p>
                   <ul>
                     {item.matched.map((skill) => {
                       const evidenceSkills = item.matched_options?.[skill] ?? [skill]
@@ -1651,11 +1793,11 @@ function App() {
             </div>
           </section>
         )}
-        {savedCompareSnapshot && (
-          <details>
-            <summary>上次保存的比较快照</summary>
-            {Array.isArray(savedCompareSnapshot.result) &&
-            savedCompareSnapshot.result.map((item, index) => item && (
+        {savedCompareSnapshots.map(snapshot => (
+          <details key={snapshot.id}>
+            <summary>比较快照 {snapshot.id.slice(0, 8)}</summary>
+            {Array.isArray(snapshot.result) &&
+            snapshot.result.map((item, index) => item && (
               <div key={index}>
                 <p>
                   {index === 0 ? "A" : "B"} 岗 {item.position} ·
@@ -1664,19 +1806,37 @@ function App() {
                 <p>匹配技能：{item.matched.join("、") || "无"}</p>
               </div>
             ))}
-            <p>快照ID: {savedCompareSnapshot.id}</p>
-            <p>A岗原文: {savedCompareSnapshot.jdTexts.A}</p>
-            <p>B岗原文: {savedCompareSnapshot.jdTexts.B}</p>
-            <p>A岗来源: {savedCompareSnapshot.input.jobSources.A}</p>
-            <p>B岗来源: {savedCompareSnapshot.input.jobSources.B}</p>
-            <p>A 岗实际输入：{savedCompareSnapshot.input.request.positions[0].required_skills.join("、")}</p>
-            <p>B 岗实际输入：{savedCompareSnapshot.input.request.positions[1].required_skills.join("、")}</p>
-            <p>档案版本: {savedCompareSnapshot.input.profileVersion}</p>
-            <p>档案来源: {savedCompareSnapshot.input.profile?.source}</p>
-            <p>A岗确认缺口: {formatConfirmedGaps(savedCompareSnapshot.requirementReviews.A)}</p>
-            <p>B岗确认缺口: {formatConfirmedGaps(savedCompareSnapshot.requirementReviews.B)}</p>
+            <p>快照ID: {snapshot.id}</p>
+            <p>A岗原文: {snapshot.jdTexts.A}</p>
+            <p>B岗原文: {snapshot.jdTexts.B}</p>
+            <p>A岗来源: {snapshot.input.jobSources.A}</p>
+            <p>B岗来源: {snapshot.input.jobSources.B}</p>
+            <p>A 岗实际输入：{snapshot.input.request.positions[0].required_skills.join("、")}</p>
+            <p>B 岗实际输入：{snapshot.input.request.positions[1].required_skills.join("、")}</p>
+            <p>A 岗学历要求: {snapshot.input.hardConditions?.A?.education || "未录入"}</p>
+            <p>B 岗学历要求: {snapshot.input.hardConditions?.B?.education || "未录入"}</p>
+            <p>A 岗专业要求: {snapshot.input.hardConditions?.A?.major || "未录入"}</p>
+            <p>B 岗专业要求: {snapshot.input.hardConditions?.B?.major || "未录入"}</p>
+            <p>A 岗毕业时间要求: {snapshot.input.hardConditions?.A?.graduationTime || "未录入"}</p>
+            <p>B 岗毕业时间要求: {snapshot.input.hardConditions?.B?.graduationTime || "未录入"}</p>
+            <p>本次参评技能: {Array.isArray(snapshot.input.request.user_skills)
+              ? snapshot.input.request.user_skills.join("、") || "未记录"
+              : "未记录"}
+            </p>
+            <p>档案版本: {snapshot.input.profileVersion}</p>
+            <p>档案来源: {snapshot.input.profile?.source}</p>
+            <p>本次档案证据</p>
+            {Object.entries(snapshot.input.profile?.evidence ?? {}).map(([skill, record]) => (
+              <p key={skill}>
+                {skill}：{record?.summary || "未记录摘要"}（来源：{record?.source || "未记录"}）
+              </p>
+            ))}
+            <p>A岗确认缺口: {formatConfirmedGaps(snapshot.requirementReviews.A)}</p>
+            <p>A岗部分覆盖: {formatConfirmedGaps(snapshot.requirementReviews.A, "部分覆盖")}</p>
+            <p>B岗确认缺口: {formatConfirmedGaps(snapshot.requirementReviews.B)}</p>
+            <p>B岗部分覆盖: {formatConfirmedGaps(snapshot.requirementReviews.B, "部分覆盖")}</p>
           </details>
-        )}
+        ))}
       </section>
     </div>
   )

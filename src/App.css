@@ -44,7 +44,8 @@
   margin-bottom: 14px;
 }
 
-.input-row label {
+.input-row label,
+.saved-header > label {
   color: var(--text);
   font-size: 14px;
   font-weight: 550;
@@ -64,7 +65,8 @@
 }
 
 .container :is(input, textarea, .skill-picker),
-#compare-profile-version {
+#compare-profile-version,
+#saved-job-city-filter {
   width: 100%;
   min-width: 0;
   min-height: var(--control-height);
@@ -90,17 +92,20 @@
 }
 
 .container :is(input, textarea, .skill-picker):hover:not(:disabled),
-#compare-profile-version:hover:not(:disabled) {
+#compare-profile-version:hover:not(:disabled),
+#saved-job-city-filter:hover:not(:disabled) {
   border-color: var(--muted);
 }
 
 .container :is(input, textarea, .skill-picker):focus,
-#compare-profile-version:focus {
+#compare-profile-version:focus,
+#saved-job-city-filter:focus {
   border-color: var(--accent);
 }
 
 .container :is(input, textarea, .skill-picker, button, summary):focus-visible,
-#compare-profile-version:focus-visible {
+#compare-profile-version:focus-visible,
+#saved-job-city-filter:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -374,7 +379,8 @@
   font-weight: 600;
 }
 
-.history-section {
+.history-section,
+.saved-section {
   margin-top: 26px;
   padding-top: 20px;
   border-top: 1px solid var(--line);
@@ -386,6 +392,17 @@
 
 .history-header h2 {
   margin: 0;         /* 移除标题的默认外边距 */
+}
+
+.saved-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto fit-content(50%);
+  margin-bottom: 8px;
+}
+
+.saved-header > p {
+  font-size: 18px;
+  font-weight: 650;
 }
 
 .history-section > div:not(.action-group) {
