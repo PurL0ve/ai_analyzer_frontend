@@ -201,6 +201,18 @@ async function postJson(path, payload, fallbackMessage) {
 
   }
 
+const PARTIAL_COVERAGE_FIELDS = [
+  ["jdExcerpt", "JD 原句"],
+  ["evidenceNote", "已有个人证据"],
+  ["remainingGap", "还缺什么"],
+]
+
+function formatJobSource(source) {
+  if (source === undefined) return "未记录"
+  if (source === null || source === "") return "未填写"
+  return typeof source === "string" ? source : "未记录"
+}
+
 function normalizeSnapshot(snapshot){
     if (typeof snapshot?.id !== "string") return null
 
@@ -230,7 +242,7 @@ function normalizeSnapshot(snapshot){
             rate: Number.isFinite(item.rate) ? item.rate : null,
             matched: Array.isArray(item.matched)
               ? item.matched.filter(skill => typeof skill === "string")
-              : [],
+              : null,
           }
         })
       : []
@@ -260,8 +272,8 @@ function normalizeSnapshot(snapshot){
             }
         : null,
         jobSources: {
-          A: typeof sourceA === "string" ? sourceA : "",
-          B: typeof sourceB === "string" ? sourceB : "",
+          A: typeof sourceA === "string" ? sourceA : sourceA === null ? null : undefined,
+          B: typeof sourceB === "string" ? sourceB : sourceB === null ? null : undefined,
         },
         request: {
           ...snapshot.input?.request,
@@ -325,16 +337,26 @@ function normalizeSnapshot(snapshot){
   return { snapshots, uploadFailed }
 }
 
-    async function fetchProfileVersions(){
-    const response = await fetch(`${API_BASE_URL}/profile-versions`)
+  async function fetchProfileVersions() {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 10_000)
 
-    if (!response.ok){
-      throw new Error(`HTTP ${response.status}`)
+    try {
+      const response = await fetch(`${API_BASE_URL}/profile-versions`, {
+        signal: controller.signal,
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+      }
+
+      return await response.json()
+    } finally {
+      clearTimeout(timeoutId)
     }
-    return response.json()
   }
 
-    async function fetchSavedJobs() {
+  async function fetchSavedJobs() {
     const response = await fetch(`${API_BASE_URL}/saved-jobs`)
 
     if (!response.ok) {
@@ -371,11 +393,23 @@ function normalizeSnapshot(snapshot){
     const serverIds = new Set(serverJobs.map(job => job.id))
     const jobsToUpload = localJobs.filter(job => !serverIds.has(job.id))
 
-    for (const job of jobsToUpload){
-      await postSavedJob(job)
+    const migratedJobs = []
+    let uploadFailed = false
+
+    for (const job of jobsToUpload) {
+      if (serverIds.has(job.id)) continue
+
+      try {
+        await postSavedJob(job)
+        serverIds.add(job.id)
+        migratedJobs.push(job)
+      } catch {
+        uploadFailed = true
+      }
     }
-    return [...serverJobs, ...jobsToUpload]
-  }
+
+    return { jobs: [...serverJobs, ...migratedJobs], uploadFailed }
+      }
 
 function App() {
   const [skills, setSkills] = useState("")
@@ -415,6 +449,7 @@ function App() {
   const [submittedJdTextA, setSubmittedJdTextA] = useState("")
   const [compareResult, setCompareResult] = useState([])
   const [requirementReviews, setRequirementReviews] = useState({ A: {}, B: {} })
+  const [partialCoverageDetails, setPartialCoverageDetails] = useState({ A: {}, B: {} })
   const [bringSource, setBringSource] = useState({ A: null, B: null })
   const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
   const [activeView, setActiveView] = useState("analysis")
@@ -502,11 +537,14 @@ function App() {
     if (savedJobsLoadRef.current === null){
       savedJobsLoadRef.current = loadSavedJobs()
     }
-    savedJobsLoadRef.current.then(jobs => {
+    savedJobsLoadRef.current.then(({ jobs, uploadFailed }) => {
       setSavedJobs(currentJobs => {
         const loadedIds = new Set(jobs.map(job => job.id))
         return [...jobs, ...currentJobs.filter(job => !loadedIds.has(job.id))]
       })
+      if (uploadFailed) {
+        setError("部分旧岗位卡迁移失败，请刷新后重试")
+      }
     }).catch(() =>
       setError("加载岗位卡失败，请刷新后重试")
     )
@@ -561,7 +599,26 @@ function App() {
         [side]: {...prev[side], [skill]: nextStatus}
       }
     ))
+
+    if (nextStatus !== "部分覆盖") {
+      setPartialCoverageDetails(previous => {
+        const sideDetails = { ...previous[side] }
+        delete sideDetails[skill]
+        return { ...previous, [side]: sideDetails }
+      })
+    }
   }
+
+  function handlePartialCoverageChange(side, skill, field, value) {
+    setPartialCoverageDetails(previous => ({
+      ...previous,
+      [side]: {
+        ...previous[side],
+        [skill]: { ...previous[side][skill], [field]: value },
+      },
+    }))
+  }
+
   async function handleBringToA(){
     setPositionA(position)
     setRequiredSkillsA(requiredSkills)
@@ -740,6 +797,7 @@ function App() {
       })
 
       setRequirementReviews({ A: {}, B: {} })
+      setPartialCoverageDetails({ A: {}, B: {} })
       setSubmittedJdTextB(jdTextBAtSubmit)
       setSubmittedJdTextA(jdTextAAtSubmit)
 
@@ -767,6 +825,7 @@ function App() {
       },
       result: compareResult,
       requirementReviews: requirementReviews,
+      partialCoverageDetails,
     }
       const saveResponse =await postJson(
         "/compare-snapshot",
@@ -1590,7 +1649,7 @@ function App() {
                   setError("内容已修改，请重新预览")
                   return
                 }
-                setError("")
+                
 
                 const archiveRecord = archive?.current ?? null
 
@@ -1598,6 +1657,7 @@ function App() {
                 if (archiveRecord?.excerpt === previewBrowse?.excerpt && archiveRecord?.item === previewBrowse?.item && archiveRecord?.source === previewBrowse?.source && JSON.stringify(archiveRecord?.skills) === JSON.stringify(previewBrowse.skills) && JSON.stringify(archiveRecord?.evidence) === JSON.stringify(previewBrowse.evidence)) {
                   return
                 }
+                setError("")
                 profileSaveInFlightRef.current = true
                 setProfileSaving(true)
 
@@ -1609,10 +1669,16 @@ function App() {
                     return
                   }
 
-                  setArchive({
-                    current: previewBrowse,
-                    previous: archiveRecord,
-                  })
+                  try {
+                    const serverArchive = await fetchProfileVersions()
+                    setArchive(serverArchive)
+                  } catch {
+                    setArchive({
+                      current: previewBrowse,
+                      previous: null,
+                    })
+                    setError("档案已保存，版本回查失败，请刷新页面")
+                  }
 
                   if (archiveEdit) {
                     setArchiveEdit({ record: previewBrowse, skillInput: skills })
@@ -1710,6 +1776,16 @@ function App() {
                 }
               }
               />
+               <label htmlFor="compare-job-source-a">A 岗招聘来源（可选）</label>
+               <input
+                 id="compare-job-source-a"
+                 value={compareJobSources.A ?? ""}
+                 onChange={event => {
+                   const source = event.target.value
+                   setCompareJobSources(previous => ({ ...previous, A: source || null }))
+                 }}
+                 disabled={loading}
+               />
                <label htmlFor = "educationA">A 岗位学历要求</label>
                <input
                  id = "educationA"
@@ -1782,6 +1858,16 @@ function App() {
                 }
               }
               />
+               <label htmlFor="compare-job-source-b">B 岗招聘来源（可选）</label>
+               <input
+                 id="compare-job-source-b"
+                 value={compareJobSources.B ?? ""}
+                 onChange={event => {
+                   const source = event.target.value
+                   setCompareJobSources(previous => ({ ...previous, B: source || null }))
+                 }}
+                 disabled={loading}
+               />
                <label htmlFor = "educationB">B 岗位学历要求</label>
                <input
                  id = "educationB"
@@ -1938,10 +2024,27 @@ function App() {
                           type = "button"
                           onClick = {() => handleRequirementReview(side, skill, "部分覆盖")}
                           >
-                          标记部分覆盖
-                          </button>
-                          )}
-                          </span>
+                           标记部分覆盖
+                           </button>
+                           )}
+                           {status === "部分覆盖" && (
+                             <span style={{ display: "grid", gap: "8px" }}>
+                               {PARTIAL_COVERAGE_FIELDS.map(([field, label]) => (
+                                 <label key={field}>
+                                   {label}
+                                   <textarea
+                                     aria-label={side + " 岗 " + skill + " " + label}
+                                     rows={2}
+                                     value={partialCoverageDetails[side]?.[skill]?.[field] ?? ""}
+                                     onChange={event =>
+                                       handlePartialCoverageChange(side, skill, field, event.target.value)
+                                     }
+                                   />
+                                 </label>
+                               ))}
+                             </span>
+                           )}
+                           </span>
                       })}
                     </strong>
 
@@ -1986,14 +2089,89 @@ function App() {
                   {index === 0 ? "A" : "B"} 岗 {item.position} ·
                   匹配率 {item.rate === null ? "未记录" : `${(item.rate * 100).toFixed(1)}%`}
                 </p>
-                <p>匹配技能：{item.matched.join("、") || "无"}</p>
+                  {item.matched === null && <p>匹配技能：未记录</p>}
+                  {item.matched?.length === 0 && <p>匹配技能：无</p>}
+
+                  {item.matched?.length > 0 && (
+                    <ul>
+                      {item.matched.map(skill => {
+                        const savedOptions = item.matched_options?.[skill]
+                        const candidates = Array.isArray(savedOptions) && savedOptions.length > 0
+                          ? savedOptions
+                          : [skill]
+
+                        const savedEvidence = snapshot.input.profile?.evidence
+                        const record = candidates
+                          .filter(candidate => typeof candidate === "string")
+                          .map(candidate => savedEvidence?.[candidate.trim().toLowerCase()])
+                          .find(evidence =>
+                            typeof evidence?.summary === "string" && evidence.summary.trim()
+                          )
+
+                        return (
+                          <li key={skill}>
+                            <p>{skill}：{record ? "有证据" : "暂无已保存证据"}</p>
+                            {record && (
+                              <>
+                                <p>摘要：{record.summary}</p>
+                                <p>来源：{typeof record.source === "string" && record.source.trim()
+                                  ? record.source
+                                  : "未填写"}</p>
+                              </>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                    {Array.isArray(item.missing) ? (
+                        item.missing.length > 0 && (
+                          <ul>
+                            {item.missing
+                              .filter(skill => typeof skill === "string")
+                              .map(skill => {
+                                const side = index === 0 ? "A" : "B"
+                                const savedStatus = snapshot.requirementReviews[side]?.[skill]
+                                const status =
+                                  savedStatus === "部分覆盖" || savedStatus === "已确认缺失"
+                                    ? savedStatus
+                                    : "待确认"
+
+                                const detail = snapshot.partialCoverageDetails?.[side]?.[skill]
+
+                                return (
+                                  <li key={skill}>
+                                    {skill}：{status}
+                                    {status === "部分覆盖" && (
+                                      <dl>
+                                        {PARTIAL_COVERAGE_FIELDS.map(([field, label]) => {
+                                          const value = detail?.[field]
+                                          return (
+                                            <div key={field}>
+                                              <dt>{label}</dt>
+                                              <dd style={{ whiteSpace: "pre-wrap" }}>
+                                                {typeof value === "string" && value.trim() ? value : "未记录"}
+                                              </dd>
+                                            </div>
+                                          )
+                                        })}
+                                      </dl>
+                                    )}
+                                  </li>
+                                )
+                              })}
+                          </ul>
+                        )
+                      ) : (
+                        <p>缺失项未记录</p>
+                      )}
               </div>
             ))}
             <p>快照ID: {snapshot.id}</p>
             <p>A岗原文: {snapshot.jdTexts.A}</p>
             <p>B岗原文: {snapshot.jdTexts.B}</p>
-            <p>A岗来源: {snapshot.input.jobSources.A}</p>
-            <p>B岗来源: {snapshot.input.jobSources.B}</p>
+            <p>A岗来源: {formatJobSource(snapshot.input.jobSources.A)}</p>
+            <p>B岗来源: {formatJobSource(snapshot.input.jobSources.B)}</p>
             <p>A 岗实际输入：{snapshot.input.request.positions[0].required_skills.join("、")}</p>
             <p>B 岗实际输入：{snapshot.input.request.positions[1].required_skills.join("、")}</p>
             <p>A 岗学历要求: {snapshot.input.hardConditions?.A?.education || "未录入"}</p>
