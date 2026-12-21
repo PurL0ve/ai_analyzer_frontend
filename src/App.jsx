@@ -1,5 +1,5 @@
 import "./App.css"
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import AnalysisResult from "./AnalysisResult"
 import { findJdCandidate } from "./jdCandidates"
 import { attachJdCandidates } from "./jdCandidates"
@@ -154,91 +154,29 @@ async function postJson(path, payload, fallbackMessage) {
     )
   }
 
-function App() {
-  const [skills, setSkills] = useState("")
-  const [requiredSkills, setRequiredSkills] = useState("")
-  const [position, setPosition] = useState("")
-  const [histories, setHistories] = useState([])
-  const [result, setResult] = useState({
-    matched: [],
-    missing: [],
-    rate: 0
-  })
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [hasAnalyzed, setHasAnalyzed] = useState(false)
-  const [historyError, setHistoryError] = useState("")
-  const [hasLoadedHistory, setHasLoadedHistory] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
-  const [jd, setJd] = useState("")
-  const [originalExtractedSkills, setOriginalExtractedSkills] = useState(null)
-  const [jdSections, setJdSections] = useState(null)
-  const [positionA, setPositionA] = useState("")
-  const [educationA, setEducationA] = useState("")
-  const [educationB, setEducationB] = useState("")
-  const [majorA, setMajorA] = useState("")
-  const [majorB, setMajorB] = useState("")
-  const [graduationTimeA, setGraduationTimeA] = useState("")
-  const [graduationTimeB, setGraduationTimeB] = useState("")
-  const [positionB, setPositionB] = useState("")
-  const [requiredSkillsA, setRequiredSkillsA] = useState("")
-  const [requiredSkillsB, setRequiredSkillsB] = useState("")
-  const [jdTextB, setJdTextB] = useState("")
-  const [jdSourceB, setJdSourceB] = useState(null)
-  const [submittedJdTextB, setSubmittedJdTextB] = useState("")
-  const [jdTextA, setJdTextA] = useState("")
-  const [jdSourceA, setJdSourceA] = useState(null)
-  const [submittedJdTextA, setSubmittedJdTextA] = useState("")
-  const [compareResult, setCompareResult] = useState([])
-  const [requirementReviews, setRequirementReviews] = useState({ A: {}, B: {} })
-  const [bringSource, setBringSource] = useState({ A: null, B: null })
-  const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
-  const [activeView, setActiveView] = useState("analysis")
-  const [jdSource, setJdSource] = useState(null)
-  const [jobCity, setJobCity] = useState("")
-  const [jobCityFilter, setJobCityFilter] = useState("")
-  const [profile, setProfile] = useState("")
-  const [previewBrowse,setPreViewBrowse] = useState(null)
-  const [archiveEdit, setArchiveEdit] = useState(null)
-  const [profileItem, setProfileItem] = useState("")
-  const [profileSource, setProfileSource] = useState("")
-  const [archive, setArchive] = useState(() => {
-    try {
-      const text = localStorage.getItem(`asa.profile.resume-excerpt`)
-      if (text === null){
-        return null
-      }
-      return JSON.parse(text)
-    }catch{
-      return null
-    }
-  })
-  const [savedJobs, setSavedJobs]= useState(() => {
-    try {
-      return readSavedJobs()
-    } catch {
-      return []
-    }
-  })
-  const cities = savedJobs.filter(job => job.city).map(job => job.city)
-  const uniqueCities = [... new Set(cities)]
-  const visibleJobs =
-  jobCityFilter === ""
-  ? savedJobs
-  : savedJobs.filter(job => job.city === jobCityFilter)
-  const [jobSource, setJobSource] = useState("")
-  const [submittedCompareInput, setSubmittedCompareInput] = useState(null)
-  const [compareJobSources, setCompareJobSources] = useState({A: null, B: null})
-  const [compareProfileVersion, setCompareProfileVersion] = useState("")
-  const [savedCompareSnapshots, setSavedCompareSnapshots] = useState(() => {
-    try {
-      return readSavedCompareSnapshots()
-    } catch {
-      return []
-    }
-  })
+  function readLegacyCompareSnapshots() {
+    const savedText = localStorage.getItem("asa.compare-snapshot")
 
+    if (savedText === null) {
+      return []
+    }
+
+    try {
+      const parsed = JSON.parse(savedText)
+
+      if (Array.isArray(parsed)) {
+        return parsed
+      }
+
+      if (parsed !== null && typeof parsed === "object") {
+        return [parsed]
+      }
+
+      return []
+    } catch {
+      return []
+    }
+  }
   function readSavedJobs(){
     const savedText = localStorage.getItem("asa.saved-jobs")
 
@@ -262,20 +200,8 @@ function App() {
       )
 
   }
-  function formatConfirmedGaps(reviews, targetStatus = "已确认缺失"){
-  return Object.keys(reviews).filter((skill) =>
-	  reviews[skill] === targetStatus
-    ).join("、") || "无"
-  }
-  function readSavedCompareSnapshots(){
-    const parsed = JSON.parse(localStorage.getItem("asa.compare-snapshot"))
 
-    const snapshots = Array.isArray(parsed) ? parsed : [parsed]
-
-    return snapshots.map(normalizeSnapshot).filter(Boolean)
-
-  }
-  function normalizeSnapshot(snapshot){
+function normalizeSnapshot(snapshot){
     if (typeof snapshot?.id !== "string") return null
 
     const jdA = snapshot.jdTexts?.A
@@ -351,7 +277,248 @@ function App() {
       },
     }
   }
-  function handleSaveJob() {
+
+    async function fetchCompareSnapshots() {
+    const response = await fetch(`${API_BASE_URL}/compare-snapshot`)
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const responseData = await response.json()
+    return responseData.snapshots
+    .filter(snapshot => Array.isArray(snapshot?.input?.request?.positions))
+    .map(normalizeSnapshot)
+    .filter(Boolean)
+  }
+
+  async function loadCompareSnapshots() {
+  const snapshots = await fetchCompareSnapshots()
+  const serverIds = new Set(snapshots.map(snapshot => snapshot.id))
+
+  const snapshotsToUpload = readLegacyCompareSnapshots().filter(snapshot =>
+    typeof snapshot?.id === "string" &&
+    Array.isArray(snapshot.input?.request?.positions) &&
+    !serverIds.has(snapshot.id)
+  )
+
+  let uploadFailed = false
+
+  for (const snapshot of snapshotsToUpload) {
+    if (serverIds.has(snapshot.id)) continue
+
+    const result = await postJson(
+      "/compare-snapshot",
+      { snapshot },
+      "迁移旧比较快照失败"
+    )
+
+    if (!result.ok) {
+      uploadFailed = true
+      continue
+    }
+
+    serverIds.add(snapshot.id)
+    snapshots.push(normalizeSnapshot(snapshot))
+  }
+
+  return { snapshots, uploadFailed }
+}
+
+    async function fetchProfileVersions(){
+    const response = await fetch(`${API_BASE_URL}/profile-versions`)
+
+    if (!response.ok){
+      throw new Error(`HTTP ${response.status}`)
+    }
+    return response.json()
+  }
+
+    async function fetchSavedJobs() {
+    const response = await fetch(`${API_BASE_URL}/saved-jobs`)
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const responseData = await response.json()
+    return responseData.jobs
+  }
+
+  async function postSavedJob(job){
+    const response = await fetch(`${API_BASE_URL}/saved-jobs`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(job),
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+  }
+
+    async function loadSavedJobs(){
+    let localJobs = []
+    try{
+      localJobs = readSavedJobs()
+    } catch {
+      console.warn("无法读取浏览器里的旧岗位卡")
+    }
+    const serverJobs = await fetchSavedJobs()
+
+    const serverIds = new Set(serverJobs.map(job => job.id))
+    const jobsToUpload = localJobs.filter(job => !serverIds.has(job.id))
+
+    for (const job of jobsToUpload){
+      await postSavedJob(job)
+    }
+    return [...serverJobs, ...jobsToUpload]
+  }
+
+function App() {
+  const [skills, setSkills] = useState("")
+  const [requiredSkills, setRequiredSkills] = useState("")
+  const [position, setPosition] = useState("")
+  const [histories, setHistories] = useState([])
+  const [result, setResult] = useState({
+    matched: [],
+    missing: [],
+    rate: 0
+  })
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [hasAnalyzed, setHasAnalyzed] = useState(false)
+  const [historyError, setHistoryError] = useState("")
+  const [hasLoadedHistory, setHasLoadedHistory] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [jd, setJd] = useState("")
+  const [originalExtractedSkills, setOriginalExtractedSkills] = useState(null)
+  const [jdSections, setJdSections] = useState(null)
+  const [positionA, setPositionA] = useState("")
+  const [educationA, setEducationA] = useState("")
+  const [educationB, setEducationB] = useState("")
+  const [majorA, setMajorA] = useState("")
+  const [majorB, setMajorB] = useState("")
+  const [graduationTimeA, setGraduationTimeA] = useState("")
+  const [graduationTimeB, setGraduationTimeB] = useState("")
+  const [positionB, setPositionB] = useState("")
+  const [requiredSkillsA, setRequiredSkillsA] = useState("")
+  const [requiredSkillsB, setRequiredSkillsB] = useState("")
+  const [jdTextB, setJdTextB] = useState("")
+  const [jdSourceB, setJdSourceB] = useState(null)
+  const [submittedJdTextB, setSubmittedJdTextB] = useState("")
+  const [jdTextA, setJdTextA] = useState("")
+  const [jdSourceA, setJdSourceA] = useState(null)
+  const [submittedJdTextA, setSubmittedJdTextA] = useState("")
+  const [compareResult, setCompareResult] = useState([])
+  const [requirementReviews, setRequirementReviews] = useState({ A: {}, B: {} })
+  const [bringSource, setBringSource] = useState({ A: null, B: null })
+  const [submittedBringSource, setSubmittedBringSource] = useState({ A: null, B: null })
+  const [activeView, setActiveView] = useState("analysis")
+  const [jdSource, setJdSource] = useState(null)
+  const [jobCity, setJobCity] = useState("")
+  const [jobCityFilter, setJobCityFilter] = useState("")
+  const [profile, setProfile] = useState("")
+  const [previewBrowse,setPreViewBrowse] = useState(null)
+  const [archiveEdit, setArchiveEdit] = useState(null)
+  const [profileSaving, setProfileSaving] = useState(false)
+  const profileSaveInFlightRef = useRef(false)
+  const [profileItem, setProfileItem] = useState("")
+  const [profileSource, setProfileSource] = useState("")
+  const [archive, setArchive] = useState(() => {
+    try {
+      const text = localStorage.getItem(`asa.profile.resume-excerpt`)
+      if (text === null){
+        return null
+      }
+      return JSON.parse(text)
+    }catch{
+      return null
+    }
+  })
+  const [savedJobs, setSavedJobs]= useState(() => {
+    try {
+      return readSavedJobs()
+    } catch {
+      return []
+    }
+  })
+  const savedJobsLoadRef = useRef(null)
+  const cities = savedJobs.filter(job => job.city).map(job => job.city)
+  const uniqueCities = [... new Set(cities)]
+  const visibleJobs =
+  jobCityFilter === ""
+  ? savedJobs
+  : savedJobs.filter(job => job.city === jobCityFilter)
+  const [jobSource, setJobSource] = useState("")
+  const [submittedCompareInput, setSubmittedCompareInput] = useState(null)
+  const [compareJobSources, setCompareJobSources] = useState({A: null, B: null})
+  const [compareProfileVersion, setCompareProfileVersion] = useState("")
+  const [savedCompareSnapshots, setSavedCompareSnapshots] = useState([])
+  const compareSnapshotsLoadRef = useRef(null)
+
+  useEffect(() => {
+    if (compareSnapshotsLoadRef.current === null) {
+      compareSnapshotsLoadRef.current = loadCompareSnapshots()
+    }
+
+    compareSnapshotsLoadRef.current
+      .then(({ snapshots, uploadFailed }) => {
+        const loadedIds = new Set(snapshots.map(snapshot => snapshot.id))
+
+        setSavedCompareSnapshots(currentSnapshots => [
+          ...currentSnapshots.filter(snapshot => !loadedIds.has(snapshot.id)),
+          ...snapshots,
+        ])
+
+        if (uploadFailed) {
+          setError("部分旧比较快照迁移失败，请刷新后重试")
+        }
+      })
+      .catch(() => {
+        setError("加载比较快照失败，请刷新后重试")
+      })
+  }, [])
+
+  useEffect(() =>{
+    async function loadProfileVersions(){
+      try{
+
+        const serverArchive = await fetchProfileVersions()
+
+      if (serverArchive.current){
+        setArchive(serverArchive)
+      }
+    }catch(error){
+      console.error("加载个人档案失败", error)
+    }
+  }
+    loadProfileVersions()
+  }, [])
+  useEffect(() => {
+    if (savedJobsLoadRef.current === null){
+      savedJobsLoadRef.current = loadSavedJobs()
+    }
+    savedJobsLoadRef.current.then(jobs => {
+      setSavedJobs(currentJobs => {
+        const loadedIds = new Set(jobs.map(job => job.id))
+        return [...jobs, ...currentJobs.filter(job => !loadedIds.has(job.id))]
+      })
+    }).catch(() =>
+      setError("加载岗位卡失败，请刷新后重试")
+    )
+  }, [])
+
+  function formatConfirmedGaps(reviews, targetStatus = "已确认缺失"){
+  return Object.keys(reviews).filter((skill) =>
+	  reviews[skill] === targetStatus
+    ).join("、") || "无"
+  }
+
+    async function handleSaveJob() {
 
     if (
       position.trim() === "" ||
@@ -364,8 +531,6 @@ function App() {
     }
 
     try{
-      const existingJobs = readSavedJobs()
-
       const newJob = {
         id: crypto.randomUUID(),
         position: position,
@@ -375,11 +540,9 @@ function App() {
         city: jobCity.trim(),
       }
 
-      const nextJobs = [...existingJobs, newJob]
-      const savedValue = JSON.stringify(nextJobs)
-      localStorage.setItem("asa.saved-jobs", savedValue)
+      await postSavedJob(newJob)
 
-      setSavedJobs(nextJobs)
+      setSavedJobs(currentJobs => [...currentJobs, newJob])
       setError("")
       }catch{
         setError("保存岗位卡失败，请重试")
@@ -589,7 +752,7 @@ function App() {
     }
 
   }
-   function handleSaveCompareSnapshot(){
+   async function handleSaveCompareSnapshot(){
     if (submittedCompareInput === null || compareResult.length === 0) {
       setError("请先完成一次岗位比较")
       return
@@ -605,11 +768,19 @@ function App() {
       result: compareResult,
       requirementReviews: requirementReviews,
     }
-      const oldSnapshots = readSavedCompareSnapshots()
-      const nextSnapshots = [snapshot, ...oldSnapshots]
-      const snapshotText = JSON.stringify(nextSnapshots)
-      localStorage.setItem("asa.compare-snapshot", snapshotText)
-      setSavedCompareSnapshots(nextSnapshots)
+      const saveResponse =await postJson(
+        "/compare-snapshot",
+        { snapshot },
+        "保存对比快照失败"
+      )
+      if (!saveResponse.ok) {
+        setError(saveResponse.message)
+        return
+      }
+      setSavedCompareSnapshots(previousSnapshots => [
+        normalizeSnapshot(snapshot),
+        ...previousSnapshots
+      ])
       setError("")
 
     }catch {
@@ -691,7 +862,6 @@ function App() {
       setHistoryLoading(false)
     }
   }
-
 
   async function handleExtractJD() {
     if (jd.trim() === "") {
@@ -1408,8 +1578,11 @@ function App() {
             <button
               type="button"
               className="skills-action-button"
-              disabled={loading || profile.trim() === ""}
-              onClick={() => {
+              disabled={loading || profileSaving||profile.trim() === ""}
+              onClick={async () => {
+                if(profileSaveInFlightRef.current){
+                  return
+                }
                 if (profile !== previewBrowse?.excerpt
                   || profileItem !== previewBrowse?.item
                   || profileSource !== previewBrowse?.source
@@ -1420,23 +1593,33 @@ function App() {
                 setError("")
 
                 const archiveRecord = archive?.current ?? null
+
                 
                 if (archiveRecord?.excerpt === previewBrowse?.excerpt && archiveRecord?.item === previewBrowse?.item && archiveRecord?.source === previewBrowse?.source && JSON.stringify(archiveRecord?.skills) === JSON.stringify(previewBrowse.skills) && JSON.stringify(archiveRecord?.evidence) === JSON.stringify(previewBrowse.evidence)) {
                   return
                 }
+                profileSaveInFlightRef.current = true
+                setProfileSaving(true)
 
-                const record = {
-                  current: previewBrowse,
-                  previous: archiveRecord,
-                }
+                try {
+                  const result = await postJson("/profile-versions", previewBrowse, "保存档案失败")
 
-                localStorage.setItem(
-                  "asa.profile.resume-excerpt",
-                  JSON.stringify(record)
-                )
-                setArchive(record)
-                if (archiveEdit) {
-                  setArchiveEdit({ record: previewBrowse, skillInput: skills })
+                  if (!result.ok || result.body?.saved !== true) {
+                    setError(result.message || "保存档案失败")
+                    return
+                  }
+
+                  setArchive({
+                    current: previewBrowse,
+                    previous: archiveRecord,
+                  })
+
+                  if (archiveEdit) {
+                    setArchiveEdit({ record: previewBrowse, skillInput: skills })
+                  }
+                } finally {
+                  profileSaveInFlightRef.current = false
+                  setProfileSaving(false)
                 }
               }}
             >
