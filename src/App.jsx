@@ -494,6 +494,8 @@ function App() {
   const [compareProfileVersion, setCompareProfileVersion] = useState("")
   const [savedCompareSnapshots, setSavedCompareSnapshots] = useState([])
   const compareSnapshotsLoadRef = useRef(null)
+  const [pdfResult, setPdfResult] = useState(null)
+  const [pdfError, setPdfError] = useState("")
 
   useEffect(() => {
     if (compareSnapshotsLoadRef.current === null) {
@@ -549,6 +551,35 @@ function App() {
       setError("加载岗位卡失败，请刷新后重试")
     )
   }, [])
+
+  const [files,setfiles] = useState(null)
+  function handlePdfChange(event){
+    const file = event.target.files[0]
+    if (!file) return
+    setfiles(file)
+  }
+
+  async function inspectDraft() {
+    if(!files) return
+    const draft = new Request(`${API_BASE_URL}/rag/documents`, {
+      method: "POST",
+    headers:{
+      "Content-Type": "application/pdf"
+    },
+      body: files,
+    })
+    const response = await fetch(draft)
+    const data = await response.json()
+    if(!response.ok){
+      setPdfError(data.detail || "PDF 导入失败,请重试")
+      return
+    }
+    setPdfError("")
+
+    const address = URL.createObjectURL(files)
+    setPdfResult({ ...data, sourceUrl: address })
+  }
+
 
   function formatConfirmedGaps(reviews, targetStatus = "已确认缺失"){
   return Object.keys(reviews).filter((skill) =>
@@ -1141,6 +1172,15 @@ function App() {
         >
         个人档案
         </button>
+        <button
+          type = "button"
+          aria-controls = "knowledge-view"
+          aria-pressed = {activeView === "knowledge"}
+          onClick = {() => handleViewChange("knowledge")}
+          disabled = {loading}
+        >
+        知识库
+        </button>
       </nav>
 
       <div className="input-row">
@@ -1532,6 +1572,38 @@ function App() {
         ))}
         </section>
       </section>
+
+       <section id = "knowledge-view" aria-label = "知识库" hidden = {activeView !== "knowledge"}>
+          <input
+            type = "file"
+            onChange = {handlePdfChange}
+          />
+        <button
+          type = "button"
+          onClick = {() => inspectDraft()}
+          disabled = {loading}
+        >
+        导入
+        </button>
+        {pdfError && <p role = "alert">{pdfError}</p>}
+        {pdfResult && (
+          <div>
+            <p>页数: {pdfResult.pageCount}</p>
+            <p>片段数: {pdfResult.chunks.length}</p>
+            {pdfResult.chunks.map((chunk) => (
+              <div key={chunk.chunkNo}>
+                <p>page: {chunk.page}</p>
+                <p>chunkNo: {chunk.chunkNo}</p>
+                <p>text: {chunk.text}</p>
+                <a href={`${pdfResult.sourceUrl}#page=${chunk.page}`} target="_blank">
+                  打开原页
+                </a>
+              </div>
+            ))}
+          </div>
+        )}
+       </section>
+
       <section id = "profile-view" hidden = {activeView !== "profile"}>
       <div className = "input-row">
         <label htmlFor = "profile-excerpt">个人档案</label>
