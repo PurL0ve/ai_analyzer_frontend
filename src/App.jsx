@@ -496,6 +496,10 @@ function App() {
   const compareSnapshotsLoadRef = useRef(null)
   const [pdfResult, setPdfResult] = useState(null)
   const [pdfError, setPdfError] = useState("")
+  const [regQuery, setRegQuery] = useState("")
+  const [regResult, setRegResult] = useState(null)
+  const [regError, setRegError] = useState("")
+  const [regSearching, setRegSearching] = useState(false)
 
   useEffect(() => {
     if (compareSnapshotsLoadRef.current === null) {
@@ -561,6 +565,8 @@ function App() {
 
   async function inspectDraft() {
     if(!files) return
+    setRegSearching(true)
+    try{
     const draft = new Request(`${API_BASE_URL}/rag/documents`, {
       method: "POST",
     headers:{
@@ -578,8 +584,47 @@ function App() {
 
     const address = URL.createObjectURL(files)
     setPdfResult({ ...data, sourceUrl: address })
+  }catch(error){
+    setPdfError("PDF 导入失败,请重试")
+  }finally{
+    setRegSearching(false)
   }
+}
 
+  async function handleRagSearch(){
+    if(!pdfResult) {
+      setRegError("请先上传 PDF 文件")
+      return
+    }
+
+    const search = new Request(`${API_BASE_URL}/rag/search`, {
+      method: "POST",
+      headers:{
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        query: regQuery,
+        chunks: pdfResult?.chunks,
+      })
+    }
+  )
+    setRegSearching(true)
+    try{
+      const response = await fetch(search)
+      const data = await response.json()
+
+    if(!response.ok){
+      setRegError(data.detail || "RAG 搜索失败,请重试")
+      return
+    }
+    setRegError("")
+    setRegResult(data.results)
+  }catch(error){
+    setRegError("RAG 搜索失败,请重试")
+  }finally{
+    setRegSearching(false)
+  }
+}
 
   function formatConfirmedGaps(reviews, targetStatus = "已确认缺失"){
   return Object.keys(reviews).filter((skill) =>
@@ -1580,17 +1625,52 @@ function App() {
           />
         <button
           type = "button"
-          onClick = {() => inspectDraft()}
-          disabled = {loading}
+          onClick = {() => {
+            setRegResult(null)
+            setRegError(null)
+            inspectDraft()
+          }}
+          disabled = {loading || regSearching}
         >
         导入
         </button>
         {pdfError && <p role = "alert">{pdfError}</p>}
+        {regError && <p role = "alert">{regError}</p>}
+        {regResult !== null && regResult.length === 0 &&<p>未找到相关片段</p>}
         {pdfResult && (
           <div>
             <p>页数: {pdfResult.pageCount}</p>
             <p>片段数: {pdfResult.chunks.length}</p>
-            {pdfResult.chunks.map((chunk) => (
+            <input
+              value = {regQuery}
+              onChange = {(event) =>
+                setRegQuery(event.target.value)
+              }
+              disabled = {regSearching}
+            />
+            <button
+              type = "button"
+              onClick = {() => {
+                setRegResult(null)
+                setRegError(null)
+                handleRagSearch()
+              }}
+              disabled = {regSearching}
+            >
+              搜索
+            </button>
+            {regResult && regResult.map((chunk) => (
+              <div key = {chunk.chunkNo}>
+                <p>page: {chunk.page}</p>
+                <p>chunkNo: {chunk.chunkNo}</p>
+                <p>text: {chunk.text}</p>
+                <p>score: {chunk.score}</p>
+                <a href = {`${pdfResult.sourceUrl}#page=${chunk.page}`} target="_blank">
+                  打开原页
+                </a>
+              </div>
+            ))}
+            {regResult === null && pdfResult.chunks.map((chunk) => (
               <div key={chunk.chunkNo}>
                 <p>page: {chunk.page}</p>
                 <p>chunkNo: {chunk.chunkNo}</p>
