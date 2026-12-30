@@ -13,6 +13,7 @@ export default function KnowledgePage({ activeView, loading }) {
     regSearching,
     answerPoints,
     semanticChecks,
+    refusal,
     handlePdfChange,
     handleImport,
     handleQueryChange,
@@ -97,6 +98,7 @@ return (
           answerPoints={answerPoints}
           semanticChecks={semanticChecks}
           pdfResult={pdfResult}
+          refusal={refusal}
         />
 
         <SearchResults

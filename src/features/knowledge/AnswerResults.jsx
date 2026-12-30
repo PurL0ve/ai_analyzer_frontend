@@ -2,6 +2,7 @@ export default function AnswerResults({
   answerPoints,
   semanticChecks,
   pdfResult,
+  refusal,
 }) {
   return (
     <>
@@ -30,7 +31,9 @@ export default function AnswerResults({
       ))}
 
       {answerPoints && answerPoints.length === 0 && (
-        <p className="knowledge-empty">未生成回答</p>
+        <p className="knowledge-empty">
+          {refusal || "未生成回答"}
+        </p>
       )}
 
       {semanticChecks && semanticChecks.map((check) => (

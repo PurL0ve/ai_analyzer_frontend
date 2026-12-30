@@ -16,6 +16,7 @@ export function useKnowledge() {
   const [regSearching, setRegSearching] = useState(false)
   const [answerPoints, setAnswerPoints] = useState(null)
   const [semanticChecks, setSemanticChecks] = useState(null)
+  const [refusal, setRefusal] = useState(null)
   const [files,setFiles] = useState(null)
 
   function handlePdfChange(event){
@@ -87,10 +88,10 @@ async function handleRagAnswer() {
       setRegError(data.detail || "RAG 回答失败,请重试")
       return
     }
-
     setRegError("")
     setAnswerPoints(data.answerPoints)
     setSemanticChecks(data.semanticChecks)
+    setRefusal(data.refusal || null)
     setRegResult(data.results)
   } catch (error) {
     setRegError("RAG 回答失败,请重试")
@@ -103,6 +104,7 @@ function handleImport() {
   setRegError(null)
   setAnswerPoints(null)
   setSemanticChecks(null)
+  setRefusal(null)
   inspectDraft()
 }
 
@@ -110,6 +112,7 @@ function handleQueryChange(event) {
   setRegQuery(event.target.value)
   setAnswerPoints(null)
   setSemanticChecks(null)
+  setRefusal(null)
 }
 
 function handleSearch() {
@@ -117,6 +120,7 @@ function handleSearch() {
   setRegError(null)
   setAnswerPoints(null)
   setSemanticChecks(null)
+  setRefusal(null)
   handleRagSearch()
 }
 
@@ -125,6 +129,7 @@ function handleAnswer() {
   setRegError(null)
   setAnswerPoints(null)
   setSemanticChecks(null)
+  setRefusal(null)
   handleRagAnswer()
 }
 
@@ -137,6 +142,7 @@ return {
   regSearching,
   answerPoints,
   semanticChecks,
+  refusal,
   handlePdfChange,
   handleImport,
   handleQueryChange,
