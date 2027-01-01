@@ -1,3 +1,5 @@
+import CompareProfilePreview from "./CompareProfilePreview"
+
 const PARTIAL_COVERAGE_FIELDS = [
   ["jdExcerpt", "JD 原句"],
   ["evidenceNote", "已有个人证据"],
@@ -19,7 +21,9 @@ export default function ComparePage({
   activeView,
   loading,
   archive,
-  model
+  model,
+  handleLearnGap,
+  gapLearningDisabled,
 }) {
   const {
     compareJobSources,
@@ -72,6 +76,8 @@ export default function ComparePage({
     handleSaveCompareSnapshot,
   } = model
 
+  const selectedProfile = archive?.[compareProfileVersion]
+
   return (
     <section id="compare-view" aria-labelledby="compare-view-title" hidden={activeView !== "compare"}>
         <h2 id="compare-view-title">双岗位比较</h2>
@@ -87,6 +93,9 @@ export default function ComparePage({
             {archive?.previous && <option value = "previous">上一份档案</option>}
           </select>
         </div>
+        <CompareProfilePreview
+          profile = {selectedProfile}
+        />
         <div className="compare-form-grid">
           <div className="compare-form-card">
             <div className = "input-row">
@@ -347,8 +356,22 @@ export default function ComparePage({
                     <span>缺失技能</span>
                     <strong>{item.missing.length === 0 ? "无" : item.missing.map((skill) => 
                       {const status = requirementReviews[side]?.[skill] ?? "待确认"
-                        return <span key={skill}>
+                        return <span className = "missing-skill-item" key={skill}>
                           {skill}({status})
+                          <span className = "missing-skill-actions">  
+                          {status === "已确认缺失" && (
+                            <button
+                            type = "button"
+                            onClick = {() => handleLearnGap({
+                              position: item.position,
+                              side: side,
+                              skill: skill,
+                            })} 
+                            disabled = {gapLearningDisabled}
+                          >
+                            进入知识库
+                          </button>
+                          )}
                           {status === "待确认" && (
                             <button
                             type = "button"
@@ -373,6 +396,7 @@ export default function ComparePage({
                            标记部分覆盖
                            </button>
                            )}
+                           </span>
                            {status === "部分覆盖" && (
                              <span style={{ display: "grid", gap: "8px" }}>
                                {PARTIAL_COVERAGE_FIELDS.map(([field, label]) => (
@@ -488,6 +512,20 @@ export default function ComparePage({
                                 return (
                                   <li key={skill}>
                                     {skill}：{status}
+                                    {status === "已确认缺失" && (
+                                      <button
+                                        type = "button"
+                                        onClick = {() => handleLearnGap({
+                                          position: item.position,
+                                          side: side,
+                                          skill: skill,
+                                          snapshotId: snapshot.id,
+                                        })} 
+                                        disabled = {gapLearningDisabled}
+                                      >
+                                        进入知识库
+                                      </button>
+                                    )}
                                     {status === "部分覆盖" && (
                                       <dl>
                                         {PARTIAL_COVERAGE_FIELDS.map(([field, label]) => {

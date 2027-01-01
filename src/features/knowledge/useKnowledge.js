@@ -133,6 +133,15 @@ function handleAnswer() {
   handleRagAnswer()
 }
 
+function handleGapQuery(string) {
+  setRegQuery(string)
+  setRegResult(null)
+  setRegError(null)
+  setAnswerPoints(null)
+  setSemanticChecks(null)
+  setRefusal(null)
+}
+
 return {
   pdfResult,
   pdfError,
@@ -148,5 +157,6 @@ return {
   handleQueryChange,
   handleSearch,
   handleAnswer,
+  handleGapQuery,
 }
 }

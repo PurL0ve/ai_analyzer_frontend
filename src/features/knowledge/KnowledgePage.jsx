@@ -1,9 +1,13 @@
 import "./KnowledgePage.css"
-import { useKnowledge } from "./useKnowledge.js"
 import AnswerResults from "./AnswerResults.jsx"
 import SearchResults from "./SearchResults.jsx"
 
-export default function KnowledgePage({ activeView, loading }) {
+export default function KnowledgePage({ 
+  activeView, 
+  loading,
+  model,
+  gapContext,
+}) {
   const {
     pdfResult,
     pdfError,
@@ -19,7 +23,7 @@ export default function KnowledgePage({ activeView, loading }) {
     handleQueryChange,
     handleSearch,
     handleAnswer,
-  } = useKnowledge()
+  } = model
 
 return (
   <section
@@ -30,6 +34,16 @@ return (
   >
     <div className="knowledge-panel">
       <h2>知识库文档</h2>
+      {gapContext && (
+        <div className = "knowledge-gap">
+          {gapContext.snapshotId && (
+            <p>快照ID: {gapContext.snapshotId}</p>
+          )}
+           <p>关联岗位: {gapContext.position}</p>
+           <p>A/B岗标识: {gapContext.side}</p>
+           <p>技能名称: {gapContext.skill}</p>
+        </div>
+      )}
 
       <div className="knowledge-upload">
         <input type="file" onChange={handlePdfChange} />

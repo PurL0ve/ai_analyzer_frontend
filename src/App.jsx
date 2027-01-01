@@ -7,12 +7,15 @@ import { useAnalysis } from "./features/analysis/useAnalysis.js"
 import AnalysisPage from "./features/analysis/AnalysisPage.jsx"
 import { useCompare } from "./features/compare/useCompare.js"
 import ComparePage from "./features/compare/ComparePage.jsx"
+import { useKnowledge } from "./features/knowledge/useKnowledge.js"
+
 
 function App() {
   const [skills, setSkills] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const [activeView, setActiveView] = useState("analysis")
+  const [gapContext, setGapContext] = useState(null)
 
   const [archive, setArchive] = useState(() => {
     try {
@@ -75,6 +78,8 @@ function App() {
       setHasAnalyzed
   } = analysisModel
 
+  const knowledgeModel = useKnowledge()
+
   function handleViewChange(view) {
     if (view === activeView) return
 
@@ -95,6 +100,14 @@ function App() {
     setBringSource(prev => ({...prev, A: requirement.kind === "current" ? "jd" : "manual"}))
 
     handleViewChange("compare")
+  }
+  async function handleLearnGap(gap){
+    if (loading || knowledgeModel.regSearching) {
+      return
+    }
+    setGapContext(gap)
+    knowledgeModel.handleGapQuery(gap.skill)
+    handleViewChange("knowledge")
   }
 
   async function handleBringToB(){
@@ -211,15 +224,20 @@ function App() {
       <p className="error-message">{error}</p>
 
       <AnalysisPage
-          activeView={activeView}
-          loading={loading}
-          skills={skills}
-          model={analysisModel}
-          handleBringToA={handleBringToA}
-          handleBringToB={handleBringToB}
+        activeView={activeView}
+        loading={loading}
+        skills={skills}
+        model={analysisModel}
+        handleBringToA={handleBringToA}
+        handleBringToB={handleBringToB}
       />
 
-      <KnowledgePage activeView={activeView} loading={loading} />
+      <KnowledgePage 
+        activeView={activeView} 
+        loading={loading} 
+        model={knowledgeModel}
+        gapContext={gapContext}
+      />
 
       <ProfilePage
         activeView={activeView}
@@ -228,10 +246,12 @@ function App() {
         model={profileModel}
       />
       <ComparePage
-          activeView={activeView}
-          loading={loading}
-          archive={archive}
-          model={compareModel}
+        activeView={activeView}
+        loading={loading}
+        archive={archive}
+        model={compareModel}
+        handleLearnGap={handleLearnGap}
+        gapLearningDisabled={loading || knowledgeModel.regSearching}
       />
     </div>
   )
